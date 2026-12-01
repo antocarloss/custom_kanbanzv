@@ -556,7 +556,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-11-30b';
+  var VERSAO = '2026-11-30c';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -2282,9 +2282,21 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   // Fica de fora o que o financeiro n\u00e3o registrou como compra.
   // Chegou na T31-Auditar Pagamento (ou concluiu com comprovante)? \u00c9 a pergunta da Controladoria.
   // A T30-Acompanhar Finaliza\u00e7\u00e3o da Compra sozinha N\u00c3O \u00e9 pagamento.
+  // Parecer da auditoria (campo "Situa\u00e7\u00e3o do Pagamento" da T31):
+  //   'sim'  = Pagamento Confirmado \u2192 \u00e9 pago
+  //   'nao'  = problema / n\u00e3o confirmado \u2192 N\u00c3O \u00e9 pago, fica na auditoria
+  //   ''     = campo ainda vazio ou n\u00e3o lido \u2192 vale o crit\u00e9rio antigo (chegada na T31)
+  function parecerPagamento(sol) {
+    var f = (FORM.porSol || {})[sol] || {}, v = f.sitPag || '';
+    if (!v) return '';
+    if (/problem|nao confirm|n\u00e3o confirm|negad|recus|divergen|pendent|aguard/i.test(semAcentoMin(v))) return 'nao';
+    return /confirm|pago|ok/i.test(semAcentoMin(v)) ? 'sim' : '';
+  }
   function chegouAuditoria(it) {
     var f = (FORM.porSol || {})[it.num] || {};
-    if (f.dtPag) return true;                                      // data do pagamento preenchida no formul\u00e1rio
+    var pa = parecerPagamento(it.num);
+    if (pa === 'sim') return true;                                 // auditoria confirmou o pagamento
+    if (pa === 'nao') return false;                                // auditoria apontou problema: n\u00e3o \u00e9 pago
     if (f.comprovante && f.dtConcl) return true;
     if (PAGOPER.datas[it.num]) return true;                        // log: T31 (a T30 n\u00e3o entra mais)
     // em andamento: chegou na T31 j\u00e1 \u00e9 pago (a T30 sozinha n\u00e3o \u00e9)
@@ -3995,6 +4007,12 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       if (!o.nProp && o.props.length) o.nProp = o.props[0];       // advogado contratual/sucumbencial usam outro campo
       var kc = ix('comprovantePagamentoFundo'), ks = ix('situacaoDoComprovanteDePagamento');
       o.comprovante = (kc >= 0 && !!clean(r[kc])) || (ks >= 0 && /pag|anexad|receb|confirm/i.test(clean(r[ks])));
+      // Confirma\u00e7\u00e3o de Pagamento (T31): \u00e9 o parecer da auditoria, o que de fato diz se o fundo pagou.
+      // Identificadores: situacaoPagamentoAutor / situacaoPagamentoAdv\u2026 (varia por fluxo)
+      h.forEach(function (nome, k) {
+        if (o.sitPag) return;
+        if (/^situacao.*pagamento/i.test(nome) && !/comprovante/i.test(nome)) { var v = clean(r[k]); if (v) o.sitPag = v; }
+      });
       // Valores como o FUNDO registra (conferido com o relat\u00f3rio di\u00e1rio de 10/11):
       //   Vl. Face = vFA (face adquirida; quando compra s\u00f3 uma fra\u00e7\u00e3o, \u00e9 menor que o vTA) \u2192 vTA
       //   Vl. Pago = proposta aceita (vSP\u2026 se for uma 2\u00aa proposta de verdade, sen\u00e3o vPP\u2026). O vSP \u00e0s vezes
@@ -4360,7 +4378,9 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         // IGUAL \u00e0 Controladoria: a negocia\u00e7\u00e3o CHEGA na T31-Auditar Pagamento quando o fundo paga,
         // ent\u00e3o a data \u00e9 a CHEGADA na T31, n\u00e3o a finaliza\u00e7\u00e3o dela.
         // Ordem de confian\u00e7a: campo do formul\u00e1rio > conclu\u00edda com comprovante > chegada na T31.
-        var chegou = o.t31r || o.t31 || (f.comprovante && f.dtConcl);
+        var pa = parecerPagamento(sol);
+        if (pa === 'nao') return;                                   // auditoria apontou problema
+        var chegou = pa === 'sim' || o.t31r || o.t31 || (f.comprovante && f.dtConcl);
         if (!chegou) return;
         var d = f.dtPag ? [new Date(f.dtPag), 'formul\u00e1rio']
           : (f.comprovante && f.dtConcl) ? [new Date(f.dtConcl), 'comprovante']
@@ -4615,7 +4635,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     if (!FIN.pag) return [];
     var P = finPeriodo(), de = P.de, ate1 = new Date(P.ate.getTime() + DIA);
     var vistos = {}, out = [], sols = Object.keys(FIN.compra || {}).concat(Object.keys(FIN.pag), Object.keys(FIN.ass || {}));
-    FIN.soAssinatura = 0; FIN.semEtapa = 0;
+    FIN.soAssinatura = 0; FIN.semEtapa = 0; FIN.emAuditoria = 0;
     Object.keys(FORM.porSol).forEach(function (k) { var x = FORM.porSol[k]; if (x.dtPag || (x.comprovante && x.dtConcl)) sols.push(k); });
     sols.forEach(function (sol) {
       if (vistos[sol]) return; vistos[sol] = 1;
@@ -4628,8 +4648,11 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         var dA = FIN.val[sol] || FIN.ass[sol];                 // assinatura validada N\u00c3O \u00e9 pagamento: s\u00f3 conta no aviso
         if (dA >= de && dA < ate1) FIN.soAssinatura = (FIN.soAssinatura || 0) + 1;
       }
-      // Controladoria: s\u00f3 entra quem CHEGOU na T31-Auditar Pagamento (ou concluiu com comprovante). A T30 n\u00e3o conta.
-      var chegou = FIN.pag[sol] || (f.comprovante && f.dtConcl);
+      // Portão: o parecer da auditoria (campo "Situa\u00e7\u00e3o do Pagamento" da T31) manda. Sem o campo
+      // preenchido, vale o crit\u00e9rio antigo: chegou na T31 ou concluiu com comprovante. A T30 n\u00e3o conta.
+      var pa = parecerPagamento(sol);
+      if (pa === 'nao') { FIN.emAuditoria = (FIN.emAuditoria || 0) + 1; d = null; }
+      var chegou = pa === 'sim' || FIN.pag[sol] || (f.comprovante && f.dtConcl);
       if (d && !chegou) { FIN.semEtapa = (FIN.semEtapa || 0) + 1; d = null; }
       if (d && d >= de && d < ate1) out.push({ sol: sol, pago: d, assin: FIN.ass[sol] || null, via: via });
     });
@@ -4736,6 +4759,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     var nCampoV = linhas.filter(function (l) { return (FORM.porSol[l.sol] || {}).vPagoFundo; }).length;
     notas.push('Valor pago: ' + nCampoV + ' de ' + linhas.length + ' pelo campo "Valor pago pelo fundo" (T31); os demais estimados pelo formul\u00e1rio');
     if (FIN.semEtapa) notas.push(FIN.semEtapa + ' com data de pagamento no formul\u00e1rio, mas que ainda n\u00e3o chegaram na T31-Auditar Pagamento (n\u00e3o inclu\u00eddas)');
+    if (FIN.emAuditoria) notas.push(FIN.emAuditoria + ' com pagamento n\u00e3o confirmado na auditoria (T31) \u2014 n\u00e3o inclu\u00eddas');
     if (FIN.soAssinatura) notas.push(FIN.soAssinatura + ' negocia\u00e7\u00e3o(\u00f5es) com assinatura validada no per\u00edodo, sem confirma\u00e7\u00e3o de pagamento no Zeev (n\u00e3o inclu\u00eddas)');
     notas.push('Tarefas de pagamento no log: ' + (nP.length ? nP.join(' \u00b7 ') : 'nenhuma'));
     var dg = FIN.diagPag;
