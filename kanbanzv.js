@@ -556,7 +556,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-11-30a';
+  var VERSAO = '2026-11-30b';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -2435,10 +2435,22 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     if (melhor) EU_NOME = melhor;
     return EU_NOME;
   }
+  // Compara nomes com toler\u00e2ncia: acentos, caixa, nome do meio e ordem de sobrenome mudam entre
+  // o respons\u00e1vel da tarefa e o dono gravado no resumo.
+  function mesmaPessoa(a, b) {
+    var x = semAcentoMin(a).replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean);
+    var y = semAcentoMin(b).replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean);
+    if (!x.length || !y.length) return false;
+    if (x[0] !== y[0]) return false;                       // primeiro nome tem que bater
+    if (x.length === 1 || y.length === 1) return true;
+    var sx = x[x.length - 1], sy = y[y.length - 1];
+    if (sx === sy) return true;
+    return x.indexOf(sy) !== -1 || y.indexOf(sx) !== -1;   // sobrenome em qualquer posi\u00e7\u00e3o
+  }
   function meuLead(it) {                                   // negocia\u00e7\u00e3o em que eu sou o dono (vendedor do card)
     if (!EU_NOME || it.tipo !== 'filho') return false;
-    var d = (it.info || {}).dono || '';
-    return !!d && lower(d).indexOf(lower(EU_NOME)) === 0;
+    var d = (it.info || {}).dono || donoDe(it) || '';
+    return !!d && mesmaPessoa(d, EU_NOME);
   }
   function pagoNoMes(it) { var d = dataPagamento(it); return !!d && d >= inicioDoMes(); }
   // Em que fase do jur\u00eddico o lead est\u00e1 (mesmos nomes da esteira jur\u00eddica)
@@ -5894,6 +5906,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         FORM.incompleto ? ' | valores: export cortado em 1.000 linhas' :
         ' | valores: ' + fmtN(Object.keys(FORM.porSol || {}).length) + ' negocia\u00e7\u00f5es lidas') : '') +
       (FORM.erro ? ' | \u26a0 VALORES N\u00c3O LIDOS (' + FORM.erro + '): valor de face e valor pago podem estar errados' : '') +
+      (stInst.comigo ? ' | vis\u00e3o individual: ' + (EU_NOME || '\u26a0 n\u00e3o consegui identificar voc\u00ea (abra uma tarefa sua)') : '') +
       (LC.completo && LC.completo.daCopia && LC.carregando ? ' | c\u00f3pia salva, atualizando\u2026' : '') +
       (layoutId === 'comercial' && FORM.em ? (function () {
         var achadas = {}, pagas = CFG.producao.propostasPagas || [];
