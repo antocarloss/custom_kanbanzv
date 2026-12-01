@@ -556,7 +556,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-11-27s';
+  var VERSAO = '2026-11-30a';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -652,7 +652,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     [/gestora.*fundo\s*(ii|2)\b/, 'juridico', 'gestora2'],          // T29-Aprova\u00e7\u00e3o da Gestora do Fundo II
     [/gestora.*fundo\s*(i|1)\b/, 'juridico', 'gestora1'],           // T28-Aprova\u00e7\u00e3o da Gestora do Fundo I
     [/gestora/, 'juridico', 'gestora'],                               // outra tarefa da gestora: fundo pelo formul\u00e1rio
-    [/auditar pagamento|finalizacao da compra|liquidacao|astrea|acompanhamento do ativo|acompanhar o ativo/, 'juridico', 'pos'],
+    [/auditar pagamento|finalizacao da compra|liquidacao|astrea|acompanhamento do ativo|acompanhar o ativo|nova negociacao/, 'juridico', 'pos'],
     [/aprovacao para o fundo|aprovacao do fundo|protocol|cessao de credito/, 'juridico', 'cessao'],
     [/validar.*video|video.*validar/, 'juridico', 'video'],
     [/video/, 'comercial', 'video'],
@@ -666,7 +666,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     [/anexar documenta|documentacao/, 'juridico', 'documentacao'],
     [/diretor financeiro/, 'financeiro', 'proposta'],
     [/proposta|parecer do diretor comercial/, 'comercial', 'proposta'],
-    [/negociar|sdr|proximo contato|nova negociacao/, 'comercial', 'negociacao']
+    [/negociar|sdr|proximo contato/, 'comercial', 'negociacao']
   ];
   var ETAPA_PAI_POR_NOME = [
     [/analisar viabilidade|analisar relacionamento/, 'triagem', 'triagem'],
@@ -2284,6 +2284,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   // A T30-Acompanhar Finaliza\u00e7\u00e3o da Compra sozinha N\u00c3O \u00e9 pagamento.
   function chegouAuditoria(it) {
     var f = (FORM.porSol || {})[it.num] || {};
+    if (f.dtPag) return true;                                      // data do pagamento preenchida no formul\u00e1rio
     if (f.comprovante && f.dtConcl) return true;
     if (PAGOPER.datas[it.num]) return true;                        // log: T31 (a T30 n\u00e3o entra mais)
     // em andamento: chegou na T31 j\u00e1 \u00e9 pago (a T30 sozinha n\u00e3o \u00e9)
