@@ -556,7 +556,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-11-30c';
+  var VERSAO = '2026-11-30d';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -2297,6 +2297,9 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     var pa = parecerPagamento(it.num);
     if (pa === 'sim') return true;                                 // auditoria confirmou o pagamento
     if (pa === 'nao') return false;                                // auditoria apontou problema: n\u00e3o \u00e9 pago
+    // parado NA T31 sem parecer: a auditoria ainda pode barrar \u2014 n\u00e3o \u00e9 pago ainda.
+    // (o crit\u00e9rio antigo, por chegada na T31, s\u00f3 vale para quem j\u00e1 passou da auditoria)
+    if (it.ativo && /auditar pagamento/.test(nomeTarefa(it.atividade))) return false;
     if (f.comprovante && f.dtConcl) return true;
     if (PAGOPER.datas[it.num]) return true;                        // log: T31 (a T30 n\u00e3o entra mais)
     // em andamento: chegou na T31 j\u00e1 \u00e9 pago (a T30 sozinha n\u00e3o \u00e9)
@@ -4650,8 +4653,8 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       }
       // Portão: o parecer da auditoria (campo "Situa\u00e7\u00e3o do Pagamento" da T31) manda. Sem o campo
       // preenchido, vale o crit\u00e9rio antigo: chegou na T31 ou concluiu com comprovante. A T30 n\u00e3o conta.
-      var pa = parecerPagamento(sol);
-      if (pa === 'nao') { FIN.emAuditoria = (FIN.emAuditoria || 0) + 1; d = null; }
+      var pa = parecerPagamento(sol), t31ab = FIN.t28 && FIN.t28[sol] && FIN.t28[sol].aberta;
+      if (pa === 'nao' || (t31ab && pa !== 'sim')) { FIN.emAuditoria = (FIN.emAuditoria || 0) + 1; d = null; }
       var chegou = pa === 'sim' || FIN.pag[sol] || (f.comprovante && f.dtConcl);
       if (d && !chegou) { FIN.semEtapa = (FIN.semEtapa || 0) + 1; d = null; }
       if (d && d >= de && d < ate1) out.push({ sol: sol, pago: d, assin: FIN.ass[sol] || null, via: via });
