@@ -556,7 +556,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-11-30d';
+  var VERSAO = '2026-12-01a';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -2673,7 +2673,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         // mesma regra do comercial: Pagos = passou da T24 (p\u00f3s-cess\u00e3o) ou negocia\u00e7\u00e3o conclu\u00edda sem perda
         if (semCompraFin(it)) return 'outros';                      // paga no Zeev, sem compra no financeiro
         if (ehPago(it)) return 'pos';                               // regra \u00fanica de pago (T31 em diante)
-        if (it.ativo && /finalizacao da compra/.test(nomeTarefa(it.atividade))) return 'cessao';   // T30
+        if (it.ativo && /finalizacao da compra|auditar pagamento/.test(nomeTarefa(it.atividade))) return 'cessao';   // T30 e T31 sem confirma\u00e7\u00e3o
         if (it.ativo && it.stage === 'gestora') return fundoDe(it) === 'II' ? 'gestora2' : 'gestora1';
         if (!it.ativo) {
           if (it.tipo !== 'filho' || !perdida(it)) return 'outros';
@@ -2778,7 +2778,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         { id: 'gestora1', name: 'Aguardando Aprova\u00e7\u00e3o - Fundo 1', dica: 'T27 e T28 \u00b7 Fundo I' },
         { id: 'gestora2', name: 'Aguardando Aprova\u00e7\u00e3o - Fundo 2', dica: 'T27 e T29 \u00b7 Fundo II' },
         { id: 'cessaoComp', name: 'Cess\u00e3o e Comprovante de Pagamento', dica: 'cess\u00e3o, protocolo e T30 \u00b7 as da T30 contam tamb\u00e9m em Fechados (PAGO)' },
-        { id: 'auditoria', name: 'Auditoria de Pagamento', dica: 'espelho: T31-Auditar Pagamento \u00b7 continua contando em Fechados (PAGO)' },
+        { id: 'auditoria', name: 'Auditoria de Pagamento', dica: 'T31-Auditar Pagamento \u00b7 sem a confirma\u00e7\u00e3o ainda; as j\u00e1 confirmadas aparecem aqui e em Fechados (PAGO)' },
         { id: 'fechados', name: 'Fechados (PAGO)', ok: true, encerrada: true,
           dica: periodoPorPagamento() ? 'por data do pagamento \u00b7 ' + nomePagos() + statusPagos()
             : 'chegou na T31-Auditar Pagamento ou depois (mesmo crit\u00e9rio da Controladoria)' },
@@ -2813,7 +2813,9 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       if (it.stage === 'gestora' || it.stage === 'solgestora' || /^gestora/.test(it.stage)) {
         return fundoDe(it) === 'II' ? 'gestora2' : 'gestora1';
       }
+      if (/auditar pagamento/.test(nomeTarefa(it.atividade))) return 'auditoria';   // T31 sem confirma\u00e7\u00e3o
       var cj = colunaDe('juridico', it);                        // jur\u00eddico
+      if (cj === 'pos') return 'auditoria';                     // p\u00f3s-cess\u00e3o, pagamento ainda n\u00e3o confirmado
       if (cj === 'documentacao' || cj === 'analise') return 'analise';
       if (cj === 'reprovacao') return 'pendJurid';
       if (cj === 'contrato' || cj === 'video') return 'contrato';
