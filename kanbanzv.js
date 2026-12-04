@@ -130,10 +130,6 @@
       // (confer\u00eancia do relat\u00f3rio do financeiro de novembro/2026)
       datasPagas: { '24474': '29/10/2026', '25194': '30/10/2026', '24825': '30/10/2026',
                     '24545': '27/10/2026', '25516': '30/10/2026', '23949': '27/10/2026' },
-      // Negocia\u00e7\u00f5es marcadas como pagas no Zeev que o financeiro N\u00c3O registrou como compra:
-      // ficam fora de Fechados (PAGO) / Pagos (v\u00e3o para \"Problema no pagamento\" na Controladoria)
-      // at\u00e9 o financeiro confirmar ou o Zeev voltar a tarefa.
-      semCompra: ['29902'],                   // 30999 saiu: o financeiro registrou a compra em 26/11
       // Pagamento no log do Zeev, mas a negocia\u00e7\u00e3o n\u00e3o \u00e9 encontrada na lista (permiss\u00e3o, cancelada
       // ou n\u00e3o criada). Ficam fora da busca e do aviso da coluna, at\u00e9 o time acertar no Zeev.
       pagasIgnoradas: ['25510'],
@@ -556,7 +552,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-01a';
+  var VERSAO = '2026-12-04b';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -2275,8 +2271,14 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   }
   function pagoConfirmado(it) { var f = it.info || {}; return it.tipo === 'filho' && (f.pagoFin || f.pagoZeev); }
   function perdida(it) { return RE_PERDA.test((it.status || '') + ' ' + (it.resultado || '')); }
+  // Recusada pelo jur\u00eddico: o parecer tem motivo de reprova\u00e7\u00e3o preenchido. \u00c9 a mesma fonte que o
+  // dashboard usa, e vale esteja a negocia\u00e7\u00e3o encerrada ou ainda aberta.
+  function recusadoJur(it) { return it.tipo === 'filho' && !!clean((it.info || {}).motJur); }
   // Marcada como paga no Zeev, mas sem compra no relat\u00f3rio do financeiro: fica fora das colunas de pago.
-  function semCompraFin(it) { return it.tipo === 'filho' && (CFG.producao.semCompra || []).indexOf(String(it.num)) !== -1; }
+  // Exce\u00e7\u00e3o manual por n\u00famero de solicita\u00e7\u00e3o: REMOVIDA de prop\u00f3sito (04/12/2026).
+  // Uma lista fixa aqui derrubava negocia\u00e7\u00f5es pagas de verdade (ex.: #29902), antes de qualquer regra
+  // ser avaliada, e sem nada avisar. Quem decide \u00e9 o formul\u00e1rio da T31. N\u00c3O reintroduzir.
+  function semCompraFin() { return false; }
   // Regra \u00daNICA de \"pago\", igual em todos os pipelines (comercial, diretor e jur\u00eddico):
   // chegou na T31-Auditar Pagamento ou depois (ou concluiu com comprovante) \u2014 a T30 n\u00e3o conta.
   // Fica de fora o que o financeiro n\u00e3o registrou como compra.
@@ -2307,7 +2309,10 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     return false;
   }
   function ehPago(it) {
-    if (it.tipo !== 'filho' || semCompraFin(it)) return false;
+    if (it.tipo !== 'filho') return false;
+    // PORT\u00c3O ABSOLUTO: a T31 confirmou o pagamento no formul\u00e1rio \u2192 \u00e9 pago, e nenhuma regra,
+    // etapa, tarefa nova ou exce\u00e7\u00e3o abaixo pode tir\u00e1-la de Fechados (PAGO).
+    if (parecerPagamento(it.num) === 'sim') return true;
     if (it.ativo) return chegouAuditoria(it);
     // conclu\u00edda: com o log de pagamento carregado, vale o crit\u00e9rio da Controladoria;
     // sem o log (per\u00edodo que n\u00e3o filtra por pagamento), vale conclu\u00edda sem perda, como antes.
@@ -2610,7 +2615,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
           .concat(meu ? [{ id: 'fechadosGeral', name: 'Fechados Geral', ok: true, encerrada: true,
                            dica: 'os seus, pagos nos meses anteriores' }] : [])
           .concat([
-                   { id: 'perdJur', name: 'Perdidas \u00b7 rejeitada pelo jur\u00eddico', alert: true, dica: 'passou pela reprova\u00e7\u00e3o (T11, T15 ou T16)', encerrada: true },
+                   { id: 'perdJur', name: 'Perdidas \u00b7 rejeitada pelo jur\u00eddico', alert: true, dica: 'encerrada com motivo de reprova\u00e7\u00e3o no parecer (T11, T15 ou T16)', encerrada: true },
                    { id: 'perdCli', name: 'Perdidas \u00b7 rejeitada pelo cliente', alert: true, dica: 'cancelada ou recusada pelo cliente', encerrada: true },
                    { id: 'perdNI', name: 'Perdidas \u00b7 motivo n\u00e3o identificado', alert: true, opcional: true, encerrada: true,
                      dica: PERDA.carregando || (!PERDA.porSol && !PERDA.erro) ? 'lendo o hist\u00f3rico das negocia\u00e7\u00f5es\u2026' : 'hist\u00f3rico n\u00e3o dispon\u00edvel' },
@@ -2633,6 +2638,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         }
         if (!it.ativo) {
           if (!perdida(it)) return stInst.comigo && !pagoNoMes(it) ? 'fechadosGeral' : 'fechados';
+          if (recusadoJur(it)) return 'perdJur';                    // parecer manda sobre o log
           if (!PERDA.porSol && !PERDA.carregando && !PERDA.erro && listaPronta()) setTimeout(carregarMotivosPerda, 0);
           var mot = PERDA.porSol && PERDA.porSol[it.num];
           var idade = PERDA.em ? Date.now() - PERDA.em.getTime() : 0;
@@ -2782,7 +2788,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         { id: 'fechados', name: 'Fechados (PAGO)', ok: true, encerrada: true,
           dica: periodoPorPagamento() ? 'por data do pagamento \u00b7 ' + nomePagos() + statusPagos()
             : 'chegou na T31-Auditar Pagamento ou depois (mesmo crit\u00e9rio da Controladoria)' },
-        { id: 'perdJur', name: 'Perdidas \u00b7 rejeitada pelo jur\u00eddico', alert: true, encerrada: true, dica: 'passou pela reprova\u00e7\u00e3o (T11, T15 ou T16)' },
+        { id: 'perdJur', name: 'Perdidas \u00b7 rejeitada pelo jur\u00eddico', alert: true, encerrada: true, dica: 'encerrada com motivo de reprova\u00e7\u00e3o no parecer (T11, T15 ou T16)' },
         { id: 'perdCli', name: 'Perdidas \u00b7 rejeitada pelo cliente', alert: true, encerrada: true, dica: 'cancelada ou recusada pelo cliente' },
         { id: 'perdNI', name: 'Perdidas \u00b7 motivo n\u00e3o identificado', alert: true, opcional: true, encerrada: true,
           dica: PERDA.carregando || (!PERDA.porSol && !PERDA.erro) ? 'lendo o hist\u00f3rico das negocia\u00e7\u00f5es\u2026' : 'hist\u00f3rico n\u00e3o dispon\u00edvel' },
@@ -2804,6 +2810,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       }
       if (!it.ativo) {                                          // encerradas: pago ou perdida
         if (!perdida(it)) return 'fechados';
+        if (recusadoJur(it)) return 'perdJur';                    // parecer manda sobre o log
         if (!PERDA.porSol && !PERDA.carregando && !PERDA.erro && listaPronta()) setTimeout(carregarMotivosPerda, 0);
         var mot = PERDA.porSol && PERDA.porSol[it.num];
         return mot === 'juridico' ? 'perdJur' : mot === 'cliente' ? 'perdCli' : 'perdNI';
@@ -4334,6 +4341,19 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   // negocia\u00e7\u00f5es pagas no per\u00edodo mas abertas em outro m\u00eas (uma consulta por n\u00famero).
   // A coluna de pago s\u00f3 pode ser lida quando a lista, os valores dos formul\u00e1rios e a busca
   // das pagas de outros meses terminaram. Antes disso, o n\u00famero e as somas s\u00e3o parciais.
+  // Rede de prote\u00e7\u00e3o: toda negocia\u00e7\u00e3o com pagamento confirmado na T31 TEM que estar em Fechados
+  // (PAGO). Se alguma ficar fora, o n\u00famero aparece na barra de status em vez de sumir calado.
+  var PAGOFORA = [];
+  function conferirPagasForaDaColuna(lidos, L, buckets, colPago) {
+    PAGOFORA = [];
+    if (!colPago || !buckets[colPago] || FORM.carregando || !FORM.em) return;
+    var dentro = {};
+    buckets[colPago].forEach(function (it) { dentro[it.num] = 1; });
+    lidos.forEach(function (it) {
+      if (it.tipo !== 'filho' || dentro[it.num]) return;
+      if (parecerPagamento(it.num) === 'sim') PAGOFORA.push(it.num);
+    });
+  }
   function pagosParcial() {
     return !listaPronta() || LC.carregando || FORM.carregando || FORMP.carregando || PAGOPER.carregando || PAGOPER.pend > 0;
   }
@@ -5686,6 +5706,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         jaPG[it.num] = 1; buckets[COL_PAGO].push(it);
       });
     }
+    conferirPagasForaDaColuna(lidos, L, buckets, COL_PAGO);           // rede de prote\u00e7\u00e3o
     if (L.propHoje && buckets.prop_hoje) {                            // todas as propostas do dia, de qualquer per\u00edodo ou filtro
       var jaPH = {};
       lidos.concat(PHOJE.extra ? Object.keys(PHOJE.extra).map(function (k) { return PHOJE.extra[k]; }) : []).forEach(function (it) {
@@ -5935,6 +5956,8 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         FORM.incompleto ? ' | valores: export cortado em 1.000 linhas' :
         ' | valores: ' + fmtN(Object.keys(FORM.porSol || {}).length) + ' negocia\u00e7\u00f5es lidas') : '') +
       (FORM.erro ? ' | \u26a0 VALORES N\u00c3O LIDOS (' + FORM.erro + '): valor de face e valor pago podem estar errados' : '') +
+      (PAGOFORA.length ? ' | \u26a0 ' + PAGOFORA.length + ' paga(s) confirmada(s) na T31 FORA de Fechados (PAGO): ' +
+        PAGOFORA.slice(0, 12).map(function (n) { return '#' + n; }).join(', ') + ' \u2014 me avise' : '') +
       (stInst.comigo ? ' | vis\u00e3o individual: ' + (EU_NOME || '\u26a0 n\u00e3o consegui identificar voc\u00ea (abra uma tarefa sua)') : '') +
       (LC.completo && LC.completo.daCopia && LC.carregando ? ' | c\u00f3pia salva, atualizando\u2026' : '') +
       (layoutId === 'comercial' && FORM.em ? (function () {
