@@ -554,7 +554,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-09c';
+  var VERSAO = '2026-12-09d';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -916,7 +916,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       place: function (it) {
         if (!comVoce(it)) return null;
         if (id === 'juridico' && it.tipo === 'filho') {
-          // T30: s\u00f3 sai de Protocolo AGU quando \"Protocolo realizado na AGU?\" for sim
+          // T30: s\u00f3 sai de Protocolo AGU quando \"Protocolo realizado na AGU?\" for respondido
           if (/finalizacao da compra/.test(nomeTarefa(it.atividade || it.titulo))) return protocoloAGUFeito(it.num) ? 'cessao' : 'agu';
           if (it.stage === 'gestora') return fundoDe(it) === 'II' ? 'gestora2' : 'gestora1';
         }
@@ -2284,10 +2284,10 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   function perdida(it) { return RE_PERDA.test((it.status || '') + ' ' + (it.resultado || '')); }
   // Recusada pelo jur\u00eddico: o parecer tem motivo de reprova\u00e7\u00e3o preenchido. \u00c9 a mesma fonte que o
   // dashboard usa, e vale esteja a negocia\u00e7\u00e3o encerrada ou ainda aberta.
-  // \"Protocolo realizado na AGU?\" marcado como sim \u2192 sai de Protocolo AGU e vai para Cess\u00e3o & Protocolo
+  // \"Protocolo realizado na AGU?\" RESPONDIDO (Sim, N\u00e3o ou Desnecess\u00e1rio \u2014 qualquer op\u00e7\u00e3o)
+  // \u2192 sai de Protocolo AGU e vai para Cess\u00e3o & Protocolo. S\u00f3 segura quem ainda n\u00e3o respondeu.
   function protocoloAGUFeito(sol) {
-    var v = ((FORM.porSol || {})[sol] || {}).aguProt || '';
-    return !!v && /^(sim|s|yes|true|1|ok|realizad|protocolad|conclu)/.test(semAcentoMin(v));
+    return !!clean(((FORM.porSol || {})[sol] || {}).aguProt || '');
   }
   // \"DataJuri analisado\" PREENCHIDO (qualquer resposta) \u2192 sai de DataJuri e vai para An\u00e1lise jur\u00eddica
   function dataJuriPreenchido(sol) {
@@ -2683,8 +2683,8 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
           if (c.id === 'solgestora') c.dica = 'o jur\u00eddico ainda vai enviar \u00e0 gestora';
           if (c.id === 'datajuri') c.dica = 'T10 \u00b7 aguardando o campo \"DataJuri analisado\" ser preenchido';
           if (c.id === 'analise') c.dica = 'T10 com \"DataJuri analisado\" j\u00e1 preenchido';
-          if (c.id === 'agu') c.dica = 'T30 \u00b7 aguardando \"Protocolo realizado na AGU?\" = sim';
-          if (c.id === 'cessao') c.dica = 'protocolo feito na AGU \u00b7 T30 e T31 sem confirma\u00e7\u00e3o';
+          if (c.id === 'agu') c.dica = 'T30 \u00b7 aguardando o campo \"Protocolo realizado na AGU?\" ser respondido';
+          if (c.id === 'cessao') c.dica = 'AGU respondida (Sim, N\u00e3o ou Desnecess\u00e1rio) \u00b7 T30 e T31 sem confirma\u00e7\u00e3o';
           if (c.id === 'gestora1') c.dica = 'T28-Aprova\u00e7\u00e3o da Gestora do Fundo I';
           if (c.id === 'gestora2') c.dica = 'T29-Aprova\u00e7\u00e3o da Gestora do Fundo II';
           if (c.id === 'pos') {
@@ -2702,7 +2702,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         // mesma regra do comercial: Pagos = passou da T24 (p\u00f3s-cess\u00e3o) ou negocia\u00e7\u00e3o conclu\u00edda sem perda
         if (semCompraFin(it)) return 'outros';                      // paga no Zeev, sem compra no financeiro
         if (ehPago(it)) return 'pos';                               // regra \u00fanica de pago (T31 em diante)
-        // T30: fica em Protocolo AGU at\u00e9 \"Protocolo realizado na AGU?\" ser respondido sim
+        // T30: fica em Protocolo AGU at\u00e9 \"Protocolo realizado na AGU?\" ser respondido (qualquer op\u00e7\u00e3o)
         if (it.ativo && /finalizacao da compra/.test(nomeTarefa(it.atividade))) return protocoloAGUFeito(it.num) ? 'cessao' : 'agu';
         if (it.ativo && /auditar pagamento/.test(nomeTarefa(it.atividade))) return 'cessao';   // T31 sem confirma\u00e7\u00e3o
         if (it.ativo && it.stage === 'gestora') return fundoDe(it) === 'II' ? 'gestora2' : 'gestora1';
