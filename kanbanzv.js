@@ -379,6 +379,7 @@
         nome: 'Esteira jur\u00eddica',
         cols: [
           ['documentacao', 'Documenta\u00e7\u00e3o', ['juridico'], ['documentacao']],
+          ['datajuri', 'DataJuri', ['juridico'], []],              // T10 antes de \"DataJuri analisado\" ser preenchido
           ['analise', 'An\u00e1lise jur\u00eddica', ['juridico'], ['analise']],
           ['reprovacao', 'Pend\u00eancias', ['juridico', 'conselho'], ['pendjur', 'reprovacao']],
           ['contrato', 'Contrato & Assinatura', ['juridico'], ['contrato']],
@@ -386,6 +387,7 @@
           ['solgestora', 'T27-Solicitar Aprova\u00e7\u00e3o da Gestora', ['juridico'], ['solgestora']],
           ['gestora1', 'Aguardando Aprova\u00e7\u00e3o da Gestora - Fundo 1', ['juridico'], ['gestora1']],
           ['gestora2', 'Aguardando Aprova\u00e7\u00e3o da Gestora - Fundo 2', ['juridico'], ['gestora2']],
+          ['agu', 'Protocolo AGU', ['juridico'], []],              // T30 antes do protocolo na AGU
           ['cessao', 'Cess\u00e3o & Protocolo', ['juridico'], ['cessao']],
           ['pos', 'P\u00f3s-cess\u00e3o', ['juridico'], ['pos']]
         ]
@@ -552,7 +554,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-04c';
+  var VERSAO = '2026-12-09a';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -914,10 +916,14 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       place: function (it) {
         if (!comVoce(it)) return null;
         if (id === 'juridico' && it.tipo === 'filho') {
-          if (/finalizacao da compra/.test(nomeTarefa(it.atividade || it.titulo))) return 'cessao';   // T30
+          // T30: s\u00f3 sai de Protocolo AGU quando \"Protocolo realizado na AGU?\" for sim
+          if (/finalizacao da compra/.test(nomeTarefa(it.atividade || it.titulo))) return protocoloAGUFeito(it.num) ? 'cessao' : 'agu';
           if (it.stage === 'gestora') return fundoDe(it) === 'II' ? 'gestora2' : 'gestora1';
         }
-        return colunaDe(id, it);
+        var cT = colunaDe(id, it);
+        // T10: s\u00f3 sai de DataJuri quando \"DataJuri analisado\" estiver preenchido
+        if (id === 'juridico' && it.tipo === 'filho' && cT === 'analise' && !dataJuriPreenchido(it.num)) return 'datajuri';
+        return cT;
       }
     };
   }
@@ -2273,6 +2279,15 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   function perdida(it) { return RE_PERDA.test((it.status || '') + ' ' + (it.resultado || '')); }
   // Recusada pelo jur\u00eddico: o parecer tem motivo de reprova\u00e7\u00e3o preenchido. \u00c9 a mesma fonte que o
   // dashboard usa, e vale esteja a negocia\u00e7\u00e3o encerrada ou ainda aberta.
+  // \"Protocolo realizado na AGU?\" marcado como sim \u2192 sai de Protocolo AGU e vai para Cess\u00e3o & Protocolo
+  function protocoloAGUFeito(sol) {
+    var v = ((FORM.porSol || {})[sol] || {}).aguProt || '';
+    return !!v && /^(sim|s|yes|true|1|ok|realizad|protocolad|conclu)/.test(semAcentoMin(v));
+  }
+  // \"DataJuri analisado\" PREENCHIDO (qualquer resposta) \u2192 sai de DataJuri e vai para An\u00e1lise jur\u00eddica
+  function dataJuriPreenchido(sol) {
+    return !!clean(((FORM.porSol || {})[sol] || {}).djAnal || '');
+  }
   function recusadoJur(it) { return it.tipo === 'filho' && !!clean((it.info || {}).motJur); }
   // Marcada como paga no Zeev, mas sem compra no relat\u00f3rio do financeiro: fica fora das colunas de pago.
   // Exce\u00e7\u00e3o manual por n\u00famero de solicita\u00e7\u00e3o: REMOVIDA de prop\u00f3sito (04/12/2026).
@@ -2661,7 +2676,10 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         return colunasEsteira(id).map(function (c) {
           c.precisaB = false;
           if (c.id === 'solgestora') c.dica = 'o jur\u00eddico ainda vai enviar \u00e0 gestora';
-          if (c.id === 'cessao') c.dica = 'T30-Acompanhar Finaliza\u00e7\u00e3o da Compra';
+          if (c.id === 'datajuri') c.dica = 'T10 \u00b7 aguardando o campo \"DataJuri analisado\" ser preenchido';
+          if (c.id === 'analise') c.dica = 'T10 com \"DataJuri analisado\" j\u00e1 preenchido';
+          if (c.id === 'agu') c.dica = 'T30 \u00b7 aguardando \"Protocolo realizado na AGU?\" = sim';
+          if (c.id === 'cessao') c.dica = 'protocolo feito na AGU \u00b7 T30 e T31 sem confirma\u00e7\u00e3o';
           if (c.id === 'gestora1') c.dica = 'T28-Aprova\u00e7\u00e3o da Gestora do Fundo I';
           if (c.id === 'gestora2') c.dica = 'T29-Aprova\u00e7\u00e3o da Gestora do Fundo II';
           if (c.id === 'pos') {
@@ -2679,14 +2697,19 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         // mesma regra do comercial: Pagos = passou da T24 (p\u00f3s-cess\u00e3o) ou negocia\u00e7\u00e3o conclu\u00edda sem perda
         if (semCompraFin(it)) return 'outros';                      // paga no Zeev, sem compra no financeiro
         if (ehPago(it)) return 'pos';                               // regra \u00fanica de pago (T31 em diante)
-        if (it.ativo && /finalizacao da compra|auditar pagamento/.test(nomeTarefa(it.atividade))) return 'cessao';   // T30 e T31 sem confirma\u00e7\u00e3o
+        // T30: fica em Protocolo AGU at\u00e9 \"Protocolo realizado na AGU?\" ser respondido sim
+        if (it.ativo && /finalizacao da compra/.test(nomeTarefa(it.atividade))) return protocoloAGUFeito(it.num) ? 'cessao' : 'agu';
+        if (it.ativo && /auditar pagamento/.test(nomeTarefa(it.atividade))) return 'cessao';   // T31 sem confirma\u00e7\u00e3o
         if (it.ativo && it.stage === 'gestora') return fundoDe(it) === 'II' ? 'gestora2' : 'gestora1';
         if (!it.ativo) {
           if (it.tipo !== 'filho' || !perdida(it)) return 'outros';
           if (!PERDA.porSol && !PERDA.carregando && !PERDA.erro && listaPronta()) setTimeout(carregarMotivosPerda, 0);
           return PERDA.porSol && PERDA.porSol[it.num] === 'juridico' ? 'rejJur' : 'outros';
         }
-        return colunaDe(id, it);
+        var cJ = colunaDe(id, it);
+        // T10: fica em DataJuri at\u00e9 o campo \"DataJuri analisado\" ser preenchido (qualquer resposta)
+        if (cJ === 'analise' && !dataJuriPreenchido(it.num)) return 'datajuri';
+        return cJ;
       }
     };
     if (id === 'triagem') return {
@@ -4072,6 +4095,14 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       o.origem = clean(pega(r, ['origemDoCliente']));
       o.carteira = clean(pega(r, ['qualOTipoDeClienteCarteira']));
       o.assOk = /aprovad/i.test(clean(pega(r, ['parecerDasAssinaturas'])));
+      // Protocolo realizado na AGU? e DataJuri analisado \u2014 lidos por prefixo, para pegar
+      // o campo de qualquer um dos tr\u00eas fluxos (Autor, Advogado Contratual, Sucumbencial).
+      h.forEach(function (nome, k) {
+        var vv = clean(r[k]);
+        if (!vv) return;
+        if (!o.aguProt && /^protocoloRealizadoAGU/i.test(nome)) o.aguProt = vv;
+        if (!o.djAnal && /^datajuriAnalisado/i.test(nome)) o.djAnal = vv;
+      });
       h.forEach(function (nome, k) {
         var v = clean(r[k]); if (!v) return;
         if (!o.motPPF && /motivo.*ppf/i.test(nome)) o.motPPF = semDoc(v);
