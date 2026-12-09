@@ -554,7 +554,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-09a';
+  var VERSAO = '2026-12-09c';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -1606,13 +1606,18 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     if (LT.carregando) ui.btnTudo.textContent = LT.prog + ' Cancelar';
     ui.btnAtual.style.display = completoT && !LT.carregando && state.view === 'kanban' ? '' : 'none';
     var semFormN = layoutId === 'juridico' ? tarefas.filter(function (t) { return t.tipo === 'filho' && !FORM.porSol[t.num]; }).length : 0;
-    var stF = layoutId === 'juridico' ? (semFormN && FORMT.em && !FORMT.carregando ? ' | ' + semFormN + ' tarefa(s) sem formul\u00e1rio lido' : '') + (FORMT.carregando ? ' | lendo os formul\u00e1rios das negocia\u00e7\u00f5es\u2026' :
+    var nDJ = 0, nAGU = 0;
+    if (layoutId === 'juridico') Object.keys(FORM.porSol || {}).forEach(function (k) {
+      var f = FORM.porSol[k]; if (f && f.djAnal) nDJ++; if (f && f.aguProt) nAGU++;
+    });
+    var stC = layoutId === 'juridico' && FORM.em ? ' | campos lidos \u2192 DataJuri analisado: ' + fmtN(nDJ) + ' \u00b7 Protocolo AGU: ' + fmtN(nAGU) : '';
+    var stF = stC + (layoutId === 'juridico' ? (semFormN && FORMT.em && !FORMT.carregando ? ' | ' + semFormN + ' tarefa(s) sem formul\u00e1rio lido' : '') + (FORMT.carregando ? ' | lendo os formul\u00e1rios das negocia\u00e7\u00f5es\u2026' :
       FORMT.em ? (FORMT.lidos ? ' | formul\u00e1rios: ' + fmtN(FORMT.lidos) + ' (' + Object.keys(FORMT.porFluxo || {}).map(function (k) {
           var nm = { '121': 'Autor', '128': 'Contratual', '163': 'Sucumbencial' }[k] || k;
           return nm + ' ' + fmtN(FORMT.porFluxo[k]) + (FORMT.porFluxo[k] ? '' : FORMT.erros[k] ? ' [' + FORMT.erros[k] + ']' : ' [vazio]');
         }).join(' \u00b7 ') + ')' : ' | formul\u00e1rios: nenhum lido' +
         (FORMT.erros && Object.keys(FORMT.erros).length ? ' (' + Object.keys(FORMT.erros).slice(0, 4).map(function (k) { return 'fluxo ' + k.split(':')[0] + ': ' + FORMT.erros[k]; }).join('; ') + ')'
-          : ' (o Zeev devolveu a exporta\u00e7\u00e3o vazia para este usu\u00e1rio)')) : '') : '';
+          : ' (o Zeev devolveu a exporta\u00e7\u00e3o vazia para este usu\u00e1rio)')) : '') : '');
     ui.status.textContent = st + (ocultos ? (st ? ' | ' : '') + ocultos + ' oculto(s) pelo filtro' : '') + stF + ' | Kanban ' + VERSAO;
     document.documentElement.classList.toggle('lcbk-on', state.view === 'kanban');
     syncBar();
@@ -4100,8 +4105,9 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       h.forEach(function (nome, k) {
         var vv = clean(r[k]);
         if (!vv) return;
-        if (!o.aguProt && /^protocoloRealizadoAGU/i.test(nome)) o.aguProt = vv;
-        if (!o.djAnal && /^datajuriAnalisado/i.test(nome)) o.djAnal = vv;
+        var nn = semAcentoMin(nome);
+        if (!o.aguProt && nn.indexOf('agu') !== -1 && /protocol/.test(nn)) o.aguProt = vv;
+        if (!o.djAnal && /datajuri/.test(nn) && /analis/.test(nn)) o.djAnal = vv;
       });
       h.forEach(function (nome, k) {
         var v = clean(r[k]); if (!v) return;
@@ -5990,6 +5996,13 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       (FORM.erro ? ' | \u26a0 VALORES N\u00c3O LIDOS (' + FORM.erro + '): valor de face e valor pago podem estar errados' : '') +
       (PAGOFORA.length ? ' | \u26a0 ' + PAGOFORA.length + ' paga(s) confirmada(s) na T31 FORA de Fechados (PAGO): ' +
         PAGOFORA.slice(0, 12).map(function (n) { return '#' + n; }).join(', ') + ' \u2014 me avise' : '') +
+      (layoutId === 'juridico' && FORM.em ? (function () {
+        var nDJ = 0, nAG = 0;
+        Object.keys(FORM.porSol || {}).forEach(function (k) {
+          var f = FORM.porSol[k]; if (f && f.djAnal) nDJ++; if (f && f.aguProt) nAG++;
+        });
+        return ' | campos lidos \u2192 \"DataJuri analisado\": ' + fmtN(nDJ) + ' \u00b7 \"Protocolo AGU\": ' + fmtN(nAG);
+      })() : '') +
       (stInst.comigo ? ' | vis\u00e3o individual: ' + (EU_NOME || '\u26a0 n\u00e3o consegui identificar voc\u00ea (abra uma tarefa sua)') : '') +
       (LC.completo && LC.completo.daCopia && LC.carregando ? ' | c\u00f3pia salva, atualizando\u2026' : '') +
       (layoutId === 'comercial' && FORM.em ? (function () {
@@ -6195,8 +6208,12 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     uiI.tools.appendChild(uiI.btnPainel);
     uiI.btnAtual = el('button', 'lcbk-btn', 'Atualizar');
     uiI.btnAtual.type = 'button';
-    uiI.btnAtual.title = 'Buscar de novo todas as p\u00e1ginas';
-    uiI.btnAtual.addEventListener('click', function () { LC.completo = null; LC.erro = ''; carregarTudo(); });
+    uiI.btnAtual.title = 'Buscar de novo todas as p\u00e1ginas e reler os formul\u00e1rios (campos preenchidos agora h\u00e1 pouco)';
+    uiI.btnAtual.addEventListener('click', function () {
+      LC.completo = null; LC.erro = '';
+      FORM.em = null; FORM.erro = '';            // for\u00e7a reler os formul\u00e1rios: a c\u00f3pia salva vale 10 min
+      carregarTudo();
+    });
     uiI.tools.appendChild(uiI.btnAtual);
     uiI.status = el('span', 'lcbk-status');
     uiI.status.setAttribute('aria-live', 'polite');
