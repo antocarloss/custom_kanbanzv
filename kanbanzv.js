@@ -554,7 +554,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-09d';
+  var VERSAO = '2026-12-10a';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -2293,6 +2293,13 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   function dataJuriPreenchido(sol) {
     return !!clean(((FORM.porSol || {})[sol] || {}).djAnal || '');
   }
+  // T32-Nova Negocia\u00e7\u00e3o: vem depois do pagamento. A coluna \"Comprovante de Pagamento\" \u00e9 ESPELHO:
+  // o card aparece l\u00e1 e CONTINUA contando em Fechados (PAGO), para o n\u00famero do financeiro n\u00e3o mudar.
+  function naT32(it) {
+    if (!it.ativo || it.tipo !== 'filho') return false;
+    var bruto = clean(it.atividade || it.titulo || '');
+    return /nova negociacao/.test(nomeTarefa(bruto)) || /^T32\b/i.test(bruto);
+  }
   function recusadoJur(it) { return it.tipo === 'filho' && !!clean((it.info || {}).motJur); }
   // Marcada como paga no Zeev, mas sem compra no relat\u00f3rio do financeiro: fica fora das colunas de pago.
   // Exce\u00e7\u00e3o manual por n\u00famero de solicita\u00e7\u00e3o: REMOVIDA de prop\u00f3sito (04/12/2026).
@@ -2627,7 +2634,8 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
           .concat(meu ? [{ id: 'juridicoCol', name: 'Jur\u00eddico',
                            dica: 'espelho: seus leads com o jur\u00eddico \u00b7 o card mostra em que fase est\u00e3o' }] : [])
           .concat([
-                   { id: 'cessao', name: 'Proposta assinada pelo cliente', dica: 'T23 em andamento' },
+                   { id: 'cessao', name: 'Cess\u00e3o & AGU', dica: 'T23 em andamento e T30-Acompanhar Finaliza\u00e7\u00e3o da Compra' },
+                   { id: 'compPag', name: 'Comprovante de Pagamento', dica: 'espelho: T32-Nova Negocia\u00e7\u00e3o \u00b7 continuam contando em Fechados (PAGO)' },
                    { id: 'fechados', name: 'Fechados (PAGO)', ok: true, encerrada: true,
                      dica: meu ? 'os seus, pagos neste m\u00eas'
                        : periodoPorPagamento() ? 'por data do pagamento \u00b7 ' + nomePagos() + statusPagos()
@@ -2684,7 +2692,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
           if (c.id === 'datajuri') c.dica = 'T10 \u00b7 aguardando o campo \"DataJuri analisado\" ser preenchido';
           if (c.id === 'analise') c.dica = 'T10 com \"DataJuri analisado\" j\u00e1 preenchido';
           if (c.id === 'agu') c.dica = 'T30 \u00b7 aguardando o campo \"Protocolo realizado na AGU?\" ser respondido';
-          if (c.id === 'cessao') c.dica = 'AGU respondida (Sim, N\u00e3o ou Desnecess\u00e1rio) \u00b7 T30 e T31 sem confirma\u00e7\u00e3o';
+          if (c.id === 'cessao') { c.name = 'Cess\u00e3o & AGU'; c.dica = 'AGU respondida (Sim, N\u00e3o ou Desnecess\u00e1rio) \u00b7 T30 e T31 sem confirma\u00e7\u00e3o'; }
           if (c.id === 'gestora1') c.dica = 'T28-Aprova\u00e7\u00e3o da Gestora do Fundo I';
           if (c.id === 'gestora2') c.dica = 'T29-Aprova\u00e7\u00e3o da Gestora do Fundo II';
           if (c.id === 'pos') {
@@ -2694,10 +2702,16 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
           }
           return c;
         })
+          .reduce(function (a, c) {                                  // Comprovante de Pagamento antes de Pagos
+            if (c.id === 'pos') a.push({ id: 'compPag', name: 'Comprovante de Pagamento',
+              dica: 'espelho: T32-Nova Negocia\u00e7\u00e3o \u00b7 continuam contando em Pagos' });
+            a.push(c); return a;
+          }, [])
           .concat([{ id: 'rejJur', name: 'Rejeitadas pelo Jur\u00eddico', alert: true, encerrada: true,
                      dica: PERDA.carregando ? 'lendo o hist\u00f3rico das negocia\u00e7\u00f5es\u2026' : 'passou pela reprova\u00e7\u00e3o (T11, T15 ou T16)' },
                    { id: 'outros', name: 'Outras \u00e1reas', opcional: true, outras: true }]);
       },
+      espelho: function (it) { return naT32(it) ? 'compPag' : ''; },
       place: function (it) {
         // mesma regra do comercial: Pagos = passou da T24 (p\u00f3s-cess\u00e3o) ou negocia\u00e7\u00e3o conclu\u00edda sem perda
         if (semCompraFin(it)) return 'outros';                      // paga no Zeev, sem compra no financeiro
@@ -2811,8 +2825,9 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         { id: 'contrato', name: 'Contrato & Assinatura', dica: 'contrato, assinatura (T22) e v\u00eddeo de aceite' },
         { id: 'gestora1', name: 'Aguardando Aprova\u00e7\u00e3o - Fundo 1', dica: 'T27 e T28 \u00b7 Fundo I' },
         { id: 'gestora2', name: 'Aguardando Aprova\u00e7\u00e3o - Fundo 2', dica: 'T27 e T29 \u00b7 Fundo II' },
-        { id: 'cessaoComp', name: 'Cess\u00e3o e Comprovante de Pagamento', dica: 'cess\u00e3o, protocolo e T30-Acompanhar Finaliza\u00e7\u00e3o da Compra (antes da auditoria)' },
+        { id: 'cessaoComp', name: 'Cess\u00e3o & AGU', dica: 'cess\u00e3o, protocolo e T30-Acompanhar Finaliza\u00e7\u00e3o da Compra (antes da auditoria)' },
         { id: 'auditoria', name: 'Auditoria de Pagamento', dica: 'na T31-Auditar Pagamento, aguardando a confirma\u00e7\u00e3o \u00b7 as confirmadas saem daqui e v\u00e3o para Fechados (PAGO)' },
+        { id: 'compPag', name: 'Comprovante de Pagamento', dica: 'espelho: T32-Nova Negocia\u00e7\u00e3o \u00b7 continuam contando em Fechados (PAGO)' },
         { id: 'fechados', name: 'Fechados (PAGO)', ok: true, encerrada: true,
           dica: periodoPorPagamento() ? 'por data do pagamento \u00b7 ' + nomePagos() + statusPagos()
             : 'chegou na T31-Auditar Pagamento ou depois (mesmo crit\u00e9rio da Controladoria)' },
@@ -2870,6 +2885,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       espelho: function (it) {
         if (!it.ativo || it.tipo !== 'filho') return '';
         var esp = [];
+        if (naT32(it)) esp.push('compPag');
         if (ehPropostaAceita(it)) esp.push('fecCom');
         // Auditoria de Pagamento N\u00c3O \u00e9 espelho: quem j\u00e1 teve o pagamento confirmado sai de l\u00e1
         // e fica s\u00f3 em Fechados (PAGO). Quem est\u00e1 na T31 sem confirma\u00e7\u00e3o j\u00e1 cai l\u00e1 pelo place.
@@ -2891,6 +2907,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     L.espelho = function (it) {
       var out = [];
       if (esp0) { var e0 = esp0(it); (e0 && e0.push ? e0 : [e0]).forEach(function (x) { if (x) out.push(x); }); }
+      if (naT32(it)) out.push('compPag');
       if (comAdministrativo(it)) out.push('administrativo');
       return out;
     };
