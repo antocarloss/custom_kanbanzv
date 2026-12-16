@@ -388,7 +388,8 @@
           ['gestora1', 'Aguardando Aprova\u00e7\u00e3o da Gestora - Fundo 1', ['juridico'], ['gestora1']],
           ['gestora2', 'Aguardando Aprova\u00e7\u00e3o da Gestora - Fundo 2', ['juridico'], ['gestora2']],
           ['agu', 'Protocolo AGU', ['juridico'], []],              // T30 antes do protocolo na AGU
-          ['cessao', 'Cess\u00e3o & Protocolo', ['juridico'], ['cessao']],
+          ['cessao', 'Cess\u00e3o & AGU', ['juridico'], ['cessao']],
+          ['compPag', 'Comprovante de Pagamento', ['juridico'], []],   // espelho: T32-Nova Negocia\u00e7\u00e3o
           ['pos', 'P\u00f3s-cess\u00e3o', ['juridico'], ['pos']]
         ]
       },
@@ -554,7 +555,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-10a';
+  var VERSAO = '2026-12-16a';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -920,7 +921,11 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
           if (/finalizacao da compra/.test(nomeTarefa(it.atividade || it.titulo))) return protocoloAGUFeito(it.num) ? 'cessao' : 'agu';
           if (it.stage === 'gestora') return fundoDe(it) === 'II' ? 'gestora2' : 'gestora1';
         }
+        // Executar tarefas \u00e9 fila de trabalho: um card, um lugar s\u00f3 (sem espelho, para n\u00e3o confundir
+        // quem executa). A T32 fica s\u00f3 em Comprovante de Pagamento, e n\u00e3o em P\u00f3s-cess\u00e3o.
+        if (id === 'juridico' && naT32(it)) return 'compPag';
         var cT = colunaDe(id, it);
+        if (id === 'juridico' && cT === 'documentacao') return null;   // T08 n\u00e3o conta no jur\u00eddico
         // T10: s\u00f3 sai de DataJuri quando \"DataJuri analisado\" estiver preenchido
         if (id === 'juridico' && it.tipo === 'filho' && cT === 'analise' && !dataJuriPreenchido(it.num)) return 'datajuri';
         return cT;
@@ -2284,10 +2289,15 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   function perdida(it) { return RE_PERDA.test((it.status || '') + ' ' + (it.resultado || '')); }
   // Recusada pelo jur\u00eddico: o parecer tem motivo de reprova\u00e7\u00e3o preenchido. \u00c9 a mesma fonte que o
   // dashboard usa, e vale esteja a negocia\u00e7\u00e3o encerrada ou ainda aberta.
-  // \"Protocolo realizado na AGU?\" RESPONDIDO (Sim, N\u00e3o ou Desnecess\u00e1rio \u2014 qualquer op\u00e7\u00e3o)
-  // \u2192 sai de Protocolo AGU e vai para Cess\u00e3o & Protocolo. S\u00f3 segura quem ainda n\u00e3o respondeu.
+  // \"Protocolo realizado na AGU?\" \u2192 sai de Protocolo AGU e vai para Cess\u00e3o & AGU quando:
+  //   \u2022 N\u00e3o ou Desnecess\u00e1rio \u2192 basta a resposta;
+  //   \u2022 Sim \u2192 s\u00f3 com N\u00famero do Processo AGU, Chave do Processo AGU e Comprovante de Protocolo
+  //     preenchidos. Sem os tr\u00eas, fica em Protocolo AGU (protocolo come\u00e7ado e n\u00e3o documentado).
   function protocoloAGUFeito(sol) {
-    return !!clean(((FORM.porSol || {})[sol] || {}).aguProt || '');
+    var f = (FORM.porSol || {})[sol] || {}, v = clean(f.aguProt || '');
+    if (!v) return false;                                     // ainda n\u00e3o respondeu
+    if (!/^(sim|s|yes|true|1)$/.test(semAcentoMin(v))) return true;   // N\u00e3o / Desnecess\u00e1rio / qualquer outra
+    return !!clean(f.aguNum || '') && !!clean(f.aguChave || '') && !!clean(f.aguComp || '');
   }
   // \"DataJuri analisado\" PREENCHIDO (qualquer resposta) \u2192 sai de DataJuri e vai para An\u00e1lise jur\u00eddica
   function dataJuriPreenchido(sol) {
@@ -2296,7 +2306,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   // T32-Nova Negocia\u00e7\u00e3o: vem depois do pagamento. A coluna \"Comprovante de Pagamento\" \u00e9 ESPELHO:
   // o card aparece l\u00e1 e CONTINUA contando em Fechados (PAGO), para o n\u00famero do financeiro n\u00e3o mudar.
   function naT32(it) {
-    if (!it.ativo || it.tipo !== 'filho') return false;
+    if (it.ativo === false || it.tipo !== 'filho') return false;   // na tela de tarefas pode nao haver "ativo"
     var bruto = clean(it.atividade || it.titulo || '');
     return /nova negociacao/.test(nomeTarefa(bruto)) || /^T32\b/i.test(bruto);
   }
@@ -2691,8 +2701,9 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
           if (c.id === 'solgestora') c.dica = 'o jur\u00eddico ainda vai enviar \u00e0 gestora';
           if (c.id === 'datajuri') c.dica = 'T10 \u00b7 aguardando o campo \"DataJuri analisado\" ser preenchido';
           if (c.id === 'analise') c.dica = 'T10 com \"DataJuri analisado\" j\u00e1 preenchido';
-          if (c.id === 'agu') c.dica = 'T30 \u00b7 aguardando o campo \"Protocolo realizado na AGU?\" ser respondido';
-          if (c.id === 'cessao') { c.name = 'Cess\u00e3o & AGU'; c.dica = 'AGU respondida (Sim, N\u00e3o ou Desnecess\u00e1rio) \u00b7 T30 e T31 sem confirma\u00e7\u00e3o'; }
+          if (c.id === 'agu') c.dica = 'T30 \u00b7 aguardando a resposta da AGU (se for Sim, tamb\u00e9m n\u00famero, chave e comprovante)';
+          if (c.id === 'compPag') c.dica = 'espelho: T32-Nova Negocia\u00e7\u00e3o \u00b7 continuam contando em Pagos';
+          if (c.id === 'cessao') { c.dica = 'N\u00e3o/Desnecess\u00e1rio, ou Sim com n\u00famero, chave e comprovante \u00b7 T30 e T31 sem confirma\u00e7\u00e3o'; }
           if (c.id === 'gestora1') c.dica = 'T28-Aprova\u00e7\u00e3o da Gestora do Fundo I';
           if (c.id === 'gestora2') c.dica = 'T29-Aprova\u00e7\u00e3o da Gestora do Fundo II';
           if (c.id === 'pos') {
@@ -2702,11 +2713,6 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
           }
           return c;
         })
-          .reduce(function (a, c) {                                  // Comprovante de Pagamento antes de Pagos
-            if (c.id === 'pos') a.push({ id: 'compPag', name: 'Comprovante de Pagamento',
-              dica: 'espelho: T32-Nova Negocia\u00e7\u00e3o \u00b7 continuam contando em Pagos' });
-            a.push(c); return a;
-          }, [])
           .concat([{ id: 'rejJur', name: 'Rejeitadas pelo Jur\u00eddico', alert: true, encerrada: true,
                      dica: PERDA.carregando ? 'lendo o hist\u00f3rico das negocia\u00e7\u00f5es\u2026' : 'passou pela reprova\u00e7\u00e3o (T11, T15 ou T16)' },
                    { id: 'outros', name: 'Outras \u00e1reas', opcional: true, outras: true }]);
@@ -2726,6 +2732,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
           return PERDA.porSol && PERDA.porSol[it.num] === 'juridico' ? 'rejJur' : 'outros';
         }
         var cJ = colunaDe(id, it);
+        if (cJ === 'documentacao') return 'outros';                 // T08-Anexar Documenta\u00e7\u00e3o n\u00e3o conta no jur\u00eddico
         // T10: fica em DataJuri at\u00e9 o campo \"DataJuri analisado\" ser preenchido (qualquer resposta)
         if (cJ === 'analise' && !dataJuriPreenchido(it.num)) return 'datajuri';
         return cJ;
@@ -4123,7 +4130,10 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         var vv = clean(r[k]);
         if (!vv) return;
         var nn = semAcentoMin(nome);
-        if (!o.aguProt && nn.indexOf('agu') !== -1 && /protocol/.test(nn)) o.aguProt = vv;
+        if (!o.aguProt && /protocol/.test(nn) && /realizad/.test(nn)) o.aguProt = vv;
+        if (!o.aguNum && nn.indexOf('agu') !== -1 && /numero/.test(nn) && /processo/.test(nn)) o.aguNum = vv;
+        if (!o.aguChave && nn.indexOf('agu') !== -1 && /chave/.test(nn)) o.aguChave = vv;
+        if (!o.aguComp && /comprovante/.test(nn) && /protocolo/.test(nn)) o.aguComp = vv;
         if (!o.djAnal && /datajuri/.test(nn) && /analis/.test(nn)) o.djAnal = vv;
       });
       h.forEach(function (nome, k) {
