@@ -554,7 +554,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-17d';
+  var VERSAO = '2026-12-17f';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -4526,20 +4526,29 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     if (!faltam.length || !LC.base) { renderInst(); return; }
     var feitas = 0;
     var tarefas = faltam.map(function (sol) {
+      // Uma consulta por negocia\u00e7\u00e3o. Quando o Zeev recusa (fila cheia), tenta de novo at\u00e9 2 vezes
+      // antes de desistir \u2014 sen\u00e3o um erro de rede vira \"paga n\u00e3o encontrada\" e some da coluna.
       return function () {
-        var u = new URL(LC.base);
-        ['codFlowsOrServices', 'flowStatus', 'startBegin', 'startEnd', 'endBegin', 'endEnd'].forEach(function (k) { u.searchParams.delete(k); });
-        u.searchParams.set('keyword', sol); u.searchParams.set('pagenumber', '1'); u.searchParams.set('recordsperpage', '60');   // 10 era pouco: o numero cai em outros campos e a certa ficava fora
-        return getJson(nossa(u.href)).then(function (j) {
-          ((j && j.success && j.success.itens) || []).forEach(function (x) { var it = daApi(x); if (it.num === sol) PAGOPER.extra[sol] = it; });
-          if (!PAGOPER.extra[sol]) PAGOPER.naoAchadas.push(sol);
-        }).catch(function () { PAGOPER.naoAchadas.push(sol); }).then(function () {
+        var tent = 0;
+        function uma() {
+          var u = new URL(LC.base);
+          ['codFlowsOrServices', 'flowStatus', 'startBegin', 'startEnd', 'endBegin', 'endEnd'].forEach(function (k) { u.searchParams.delete(k); });
+          u.searchParams.set('keyword', sol); u.searchParams.set('pagenumber', '1'); u.searchParams.set('recordsperpage', '25');
+          return getJson(nossa(u.href)).then(function (j) {
+            ((j && j.success && j.success.itens) || []).forEach(function (x) { var it = daApi(x); if (it.num === sol) PAGOPER.extra[sol] = it; });
+            if (!PAGOPER.extra[sol] && PAGOPER.naoAchadas.indexOf(sol) === -1) PAGOPER.naoAchadas.push(sol);
+          }).catch(function () {
+            if (++tent < 3) return new Promise(function (r) { setTimeout(r, 400 * tent); }).then(uma);
+            if (PAGOPER.naoAchadas.indexOf(sol) === -1) PAGOPER.naoAchadas.push(sol);
+          });
+        }
+        return uma().then(function () {
           PAGOPER.pend = faltam.length - (++feitas);
-          if (feitas % 10 === 0) renderInst();
+          if (feitas % 3 === 0) renderInst();                     // a coluna vai enchendo \u00e0 vista
         });
       };
     });
-    emParalelo(tarefas, 4).then(function () { PAGOPER.pend = 0; renderInst(); });
+    emParalelo(tarefas, 3).then(function () { PAGOPER.pend = 0; renderInst(); });
   }
   // Propostas enviadas hoje: negocia\u00e7\u00f5es com a tarefa "Apresentar Proposta\u2026" recebida ou finalizada hoje (log do Zeev)
   var PHOJE = { chave: '', carregando: false, em: null, sols: {} };
