@@ -554,7 +554,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-17a';
+  var VERSAO = '2026-12-17b';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -675,9 +675,17 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   function nomeTarefa(atividade) {
     return String(atividade || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^\s*(sp|tp|ti|t)\s*[\d.]+\s*-?\s*/, '');
   }
+  // T31-Auditar Pagamento em diante (T31, T32, T33\u2026 e os subprocessos SP01/SP02) \u00e9 p\u00f3s-pagamento.
+  // Vale pelo N\u00daMERO, ent\u00e3o tarefa nova criada depois entra sozinha, sem depender do nome.
+  function depoisDaAuditoria(atividade) {
+    var c = String(codigoDe(atividade) || '').toUpperCase();
+    var m = /^T(\d+)$/.exec(c);
+    return !!m && parseInt(m[1], 10) >= 31;                       // os subprocessos SP j\u00e1 v\u00eam do mapa de atividades
+  }
   function classificar(tipo, atividade) {
     if (atividade) {
       var nm = nomeTarefa(atividade), regras = tipo === 'filho' ? ETAPA_POR_NOME : ETAPA_PAI_POR_NOME;
+      if (tipo === 'filho' && depoisDaAuditoria(atividade)) return { area: 'juridico', etapa: 'pos' };
       // T26-Elaborar o Parecer Jur\u00eddico (v2): vai para "Contrato & Assinatura"
       if (tipo === 'filho' && codigoDe(atividade) === 'T26' && /parecer/.test(nm)) return { area: 'juridico', etapa: 'contrato' };
       for (var i = 0; i < regras.length; i++) if (regras[i][0].test(nm)) return { area: regras[i][1], etapa: regras[i][2] };
@@ -2307,7 +2315,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   function naT32(it) {
     if (it.ativo === false || it.tipo !== 'filho') return false;   // na tela de tarefas pode nao haver "ativo"
     var bruto = clean(it.atividade || it.titulo || '');
-    return /nova negociacao/.test(nomeTarefa(bruto)) || /^T32\b/i.test(bruto);
+    return /anexar comprovante|comprovante de pagamento/.test(nomeTarefa(bruto));
   }
   function recusadoJur(it) { return it.tipo === 'filho' && !!clean((it.info || {}).motJur); }
   // Marcada como paga no Zeev, mas sem compra no relat\u00f3rio do financeiro: fica fora das colunas de pago.
@@ -2340,9 +2348,8 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     if (it.ativo && /auditar pagamento/.test(nomeTarefa(it.atividade))) return false;
     if (f.comprovante && f.dtConcl) return true;
     if (PAGOPER.datas[it.num]) return true;                        // log: T31 (a T30 n\u00e3o entra mais)
-    // em andamento: chegou na T31 j\u00e1 \u00e9 pago (a T30 sozinha n\u00e3o \u00e9)
-    if (it.ativo) return it.stage === 'pos' && !/finalizacao da compra/.test(nomeTarefa(it.atividade));
-    return false;
+    // passou da auditoria (T31 em diante), em andamento ou conclu\u00edda: \u00e9 paga
+    return it.stage === 'pos' && !/finalizacao da compra/.test(nomeTarefa(it.atividade));
   }
   function ehPago(it) {
     if (it.tipo !== 'filho') return false;
