@@ -554,7 +554,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-17b';
+  var VERSAO = '2026-12-17d';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -2348,8 +2348,11 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     if (it.ativo && /auditar pagamento/.test(nomeTarefa(it.atividade))) return false;
     if (f.comprovante && f.dtConcl) return true;
     if (PAGOPER.datas[it.num]) return true;                        // log: T31 (a T30 n\u00e3o entra mais)
-    // passou da auditoria (T31 em diante), em andamento ou conclu\u00edda: \u00e9 paga
-    return it.stage === 'pos' && !/finalizacao da compra/.test(nomeTarefa(it.atividade));
+    // em andamento: passou da auditoria (T31 em diante)
+    if (it.ativo) return it.stage === 'pos' && !/finalizacao da compra/.test(nomeTarefa(it.atividade));
+    // conclu\u00edda: n\u00e3o h\u00e1 tarefa atual para olhar. A negocia\u00e7\u00e3o s\u00f3 termina depois do pagamento,
+    // ent\u00e3o conclu\u00edda sem perda e sem \"Problema no Pagamento\" na T31 \u00e9 paga.
+    return true;
   }
   function ehPago(it) {
     if (it.tipo !== 'filho') return false;
@@ -4526,7 +4529,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       return function () {
         var u = new URL(LC.base);
         ['codFlowsOrServices', 'flowStatus', 'startBegin', 'startEnd', 'endBegin', 'endEnd'].forEach(function (k) { u.searchParams.delete(k); });
-        u.searchParams.set('keyword', sol); u.searchParams.set('pagenumber', '1'); u.searchParams.set('recordsperpage', '10');
+        u.searchParams.set('keyword', sol); u.searchParams.set('pagenumber', '1'); u.searchParams.set('recordsperpage', '60');   // 10 era pouco: o numero cai em outros campos e a certa ficava fora
         return getJson(nossa(u.href)).then(function (j) {
           ((j && j.success && j.success.itens) || []).forEach(function (x) { var it = daApi(x); if (it.num === sol) PAGOPER.extra[sol] = it; });
           if (!PAGOPER.extra[sol]) PAGOPER.naoAchadas.push(sol);
@@ -4583,7 +4586,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       if (i >= faltam.length) return renderInst();
       var sol = faltam[i++], u = new URL(LC.base);
       ['codFlowsOrServices', 'flowStatus', 'startBegin', 'startEnd', 'endBegin', 'endEnd'].forEach(function (k) { u.searchParams.delete(k); });
-      u.searchParams.set('keyword', sol); u.searchParams.set('pagenumber', '1'); u.searchParams.set('recordsperpage', '10');
+      u.searchParams.set('keyword', sol); u.searchParams.set('pagenumber', '1'); u.searchParams.set('recordsperpage', '60');   // 10 era pouco: o numero cai em outros campos e a certa ficava fora
       getJson(nossa(u.href)).then(function (j) {
         ((j && j.success && j.success.itens) || []).forEach(function (x) { var it = daApi(x); if (it.num === sol) PHOJE.extra[sol] = it; });
       }).catch(function () { /* segue */ }).then(function () { setTimeout(prox, 150); });
@@ -4690,7 +4693,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     if (!LC.base) return Promise.resolve(null);
     var u = new URL(LC.base);
     ['codFlowsOrServices', 'flowStatus', 'startBegin', 'startEnd', 'endBegin', 'endEnd'].forEach(function (k) { u.searchParams.delete(k); });
-    u.searchParams.set('keyword', sol); u.searchParams.set('pagenumber', '1'); u.searchParams.set('recordsperpage', '10');
+    u.searchParams.set('keyword', sol); u.searchParams.set('pagenumber', '1'); u.searchParams.set('recordsperpage', '60');   // 10 era pouco: o numero cai em outros campos e a certa ficava fora
     return getJson(nossa(u.href)).then(function (j) {
       var lote = (j && j.success && j.success.itens) || [], achou = null;
       lote.forEach(function (x) { var it = daApi(x); if (it.num === sol && it.href) achou = it.href; });
