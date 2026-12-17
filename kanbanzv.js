@@ -554,7 +554,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-16b';
+  var VERSAO = '2026-12-17a';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -4219,6 +4219,23 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     var t = []; for (var k = 0; k < Math.min(quantas, tarefas.length || 1); k++) t.push(trilha());
     return Promise.all(t);
   }
+  // Preencheu o campo na tarefa e voltou ao Kanban: rel\u00ea s\u00f3 os formul\u00e1rios (segundos), sem
+  // recarregar as negocia\u00e7\u00f5es (minutos). \u00c9 o que faz o card mudar de coluna \"na hora\".
+  var VOLTOU = { em: 0 };
+  (function () {
+    var pedir = function () {
+      if (document.hidden) return;
+      var agora = Date.now();
+      if (agora - VOLTOU.em < 15000) return;                  // nao reler a cada clique na janela
+      VOLTOU.em = agora;
+      if (FORM.carregando || !LC.url || !listaPronta()) return;
+      if (FORM.em && agora - FORM.em.getTime() < 15000) return;
+      carregarFormularios();
+    };
+    document.addEventListener('visibilitychange', pedir);
+    window.addEventListener('pageshow', pedir);
+    window.addEventListener('focus', pedir);
+  })();
   function carregarFormularios() {
     if (FORM.carregando || !LC.url) return;
     FORM.carregando = true; FORM.erro = ''; FORM.incompleto = 0; FORM.feitas = 0;
@@ -5631,7 +5648,8 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     }
     var COM_VALORES = ['comercial', 'comercialExec', 'executivo', 'juridico', 'diretor'];   // telas que mostram valor de face e valor pago
     if (layoutId === 'financeiro' || (COM_VALORES.indexOf(layoutId) !== -1 && lidos.some(function (it) { return it.tipo === 'filho'; }))) {
-      var velhoF = !FORM.em || FORM.base !== LC.base || Date.now() - FORM.em.getTime() > 10 * 60000;
+      var idadeF = FORM.em ? Date.now() - FORM.em.getTime() : Infinity;
+      var velhoF = !FORM.em || FORM.base !== LC.base || idadeF > 3 * 60000 || (VOLTOU.em && idadeF > 15000);
       if (velhoF && !FORM.carregando && listaPronta() && !(FORM.erro && FORM.base === LC.base)) setTimeout(carregarFormularios, 0);
     }
     if ((layoutId === 'triagem' || layoutId === 'inatividade' || layoutId === 'relnovos' || layoutId === 'comercial' ||
