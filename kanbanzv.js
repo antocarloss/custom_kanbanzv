@@ -558,7 +558,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-22e';
+  var VERSAO = '2026-12-22f';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -4577,10 +4577,16 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
           : [o.t31r || o.t31, 'T31'];
         if (d[0]) datas[sol] = { d: d[0], via: d[1] };
       });
-      Object.keys(FORM.porSol || {}).forEach(function (sol) {        // conclu\u00eddas com comprovante, sem tarefa no log
+      // Pagas que o log de tarefas n\u00e3o alcan\u00e7a: conclu\u00edda com comprovante, e tamb\u00e9m qualquer uma com
+      // "Situa\u00e7\u00e3o do Pagamento" = Confirmado. Sem isto a negocia\u00e7\u00e3o fica fora de PAGOPER.datas, nunca
+      // entra na busca por n\u00famero e some da coluna quando n\u00e3o veio na lista. Ex.: #32762 (22/12/2026).
+      Object.keys(FORM.porSol || {}).forEach(function (sol) {
         var f = FORM.porSol[sol];
-        if (datas[sol] || !f || !f.comprovante || !f.dtConcl) return;
-        datas[sol] = { d: f.dtPag ? new Date(f.dtPag) : new Date(f.dtConcl), via: 'comprovante' };
+        if (datas[sol] || !f) return;
+        var conf = parecerPagamento(sol) === 'sim';
+        if (!conf && !(f.comprovante && f.dtConcl)) return;
+        var dd = f.dtPag ? new Date(f.dtPag) : (f.dtConcl ? new Date(f.dtConcl) : null);
+        if (dd && !isNaN(dd.getTime())) datas[sol] = { d: dd, via: f.dtPag ? 'formul\u00e1rio' : 'comprovante' };
       });
       PAGOPER.datas = datas; PAGOPER.em = new Date(); PAGOPER.carregando = false; acc = null;
       buscarPagosFora(r);
