@@ -151,8 +151,12 @@
       // s\u00f3 estes s\u00e3o lidos; CPF, endere\u00e7o, telefone e o resto s\u00e3o descartados na leitura.
       // Propostas: da mais recente para a mais antiga (a 1\u00aa preenchida \u00e9 a vigente).
       form: {
-        // Valor de face = "Valor Total do Cr\u00e9dito Principal" (vTCP). vTA/vTHC s\u00f3 se o vTCP estiver vazio.
-        face: ['vTCP', 'vTA', 'vTHC', 'valorEstimadoDoProcesso'],
+        // Valor de face = o campo "Valor de Face" da PARTE comprada, que j\u00e1 desconta o percentual
+        // adquirido e o PSS: vFA (Autor), vFHC (Honor\u00e1rios Contratuais), face dos Sucumbenciais.
+        // O "Valor Total do Cr\u00e9dito Principal" (vTCP) \u00e9 o processo inteiro e s\u00f3 entra como \u00faltimo recurso.
+        face: ['vFA', 'vFHC', 'valorDeFaceDosHononariosSucumbenciais', 'vTHS', 'vTCP', 'vTA', 'vTHC', 'valorEstimadoDoProcesso'],
+        // quais deles s\u00e3o honor\u00e1rios (o card escreve "Valor de face (honor\u00e1rios)")
+        faceHonorarios: ['vFHC', 'valorDeFaceDosHononariosSucumbenciais', 'vTHS', 'vTHC'],
         propostas: [['vPAutorCorrigida', 'corrigida'], ['vPAdvCCorrigida', 'corrigida'], ['vPAdvogadoContratualCorrigida', 'corrigida'],
                     ['vPDFParaAutor', 'diretor financeiro'], ['vPDFParaAdvogado', 'diretor financeiro'], ['vPDFParaAdvogadoContratual', 'diretor financeiro'],
                     ['vSPAutor', '2\u00aa proposta'], ['vSPAdvogadoContratual', '2\u00aa proposta'],
@@ -554,7 +558,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-17f';
+  var VERSAO = '2026-12-22a';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -4017,7 +4021,15 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     linhas.slice(1).forEach(function (r) {
       var sol = digits(r[iSol]);
       if (!sol) return;
-      var o = { face: parseValor(pega(r, F.face)) };
+      var o = {};
+      for (var fi = 0; fi < F.face.length; fi++) {                  // o primeiro campo de face preenchido manda
+        var kf = ix(F.face[fi]), vf0 = kf >= 0 ? parseValor(r[kf]) : 0;
+        if (!vf0) continue;
+        o.face = vf0;
+        if ((F.faceHonorarios || []).indexOf(F.face[fi]) !== -1) o.faceRot = 'honor\u00e1rios';
+        break;
+      }
+      if (!o.face) o.face = 0;
       for (var i = 0; i < F.propostas.length; i++) {
         var k = ix(F.propostas[i][0]);
         if (k >= 0 && parseValor(r[k])) { o.prop = parseValor(r[k]); o.propRot = F.propostas[i][1]; break; }
