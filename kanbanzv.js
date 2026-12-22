@@ -558,7 +558,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-22d';
+  var VERSAO = '2026-12-22e';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -3991,7 +3991,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   // Rede de prote\u00e7\u00e3o do valor: quando o export por per\u00edodo n\u00e3o traz uma solicita\u00e7\u00e3o (o Zeev corta em
   // 1.000 linhas e a divis\u00e3o por data pode perder um peda\u00e7o), busca o formul\u00e1rio dela pelo N\u00daMERO.
   // S\u00f3 roda para quem est\u00e1 em Fechados (PAGO) sem valor lido \u2014 s\u00e3o poucas. Ex.: #12277 (22/12/2026).
-  var FORMX = { feitas: {}, pend: 0 };
+  var FORMX = { feitas: {}, pend: 0, semValor: [] };
   function lerFormPorNumero(sol) {
     if (FORMX.feitas[sol]) return Promise.resolve();
     FORMX.feitas[sol] = 1; FORMX.pend++;
@@ -4009,19 +4009,29 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       }, prox);
     }
     return Promise.resolve().then(prox).then(function () {
-      if (por[sol]) FORM.porSol[sol] = por[sol];
+      if (por[sol] && (por[sol].face || !FORM.porSol[sol])) FORM.porSol[sol] = por[sol];
       FORMX.pend--;
     }, function () { FORMX.pend--; });
   }
   function completarValoresFaltantes(itens) {
     var faltam = [];
     (itens || []).forEach(function (it) {
-      if (it && it.num && !FORM.porSol[it.num] && !FORMX.feitas[it.num]) faltam.push(it.num);
+      if (!it || !it.num || FORMX.feitas[it.num]) return;
+      var fRec = FORM.porSol[it.num];
+      if (!fRec || !fRec.face) faltam.push(it.num);                 // registro existe, mas veio sem valor
+    
     });
     if (!faltam.length) return;
-    emParalelo(faltam.slice(0, 20).map(function (sol) {
+    var alvo = faltam.slice(0, 20);
+    emParalelo(alvo.map(function (sol) {
       return function () { return lerFormPorNumero(sol); };
-    }), 2).then(function () { renderInst(); });
+    }), 2).then(function () {
+      alvo.forEach(function (sol) {                                 // continua sem valor mesmo buscando pelo n\u00famero
+        var fR = FORM.porSol[sol];
+        if ((!fR || !fR.face) && FORMX.semValor.indexOf(sol) === -1) FORMX.semValor.push(sol);
+      });
+      renderInst();
+    });
   }
   function lerFormCsv(txt, por) {
     var linhas = lerCsv(txt);
@@ -4502,6 +4512,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     if (FORM.carregando || FORMP.carregando) return ' \u00b7 N\u00daMERO PARCIAL: ainda lendo os valores dos formul\u00e1rios\u2026';
     if (PAGOPER.carregando) return ' \u00b7 N\u00daMERO PARCIAL: lendo as datas de pagamento\u2026';
     if (PAGOPER.pend > 0) return ' \u00b7 N\u00daMERO PARCIAL: buscando ' + PAGOPER.pend + ' paga(s) de outros meses\u2026';
+    if (FORMX.semValor.length) return ' \u00b7 ' + FORMX.semValor.length + ' sem valor no formul\u00e1rio (conta como opera\u00e7\u00e3o, soma zero): ' + FORMX.semValor.slice(0, 12).join(', ');
     if (PAGOPER.naoAchadas.length) return ' \u00b7 ' + PAGOPER.naoAchadas.length + ' paga(s) n\u00e3o encontrada(s) no Zeev com a sua permiss\u00e3o: ' + PAGOPER.naoAchadas.slice(0, 12).join(', ');
     return '';
   }
