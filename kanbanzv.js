@@ -558,7 +558,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-22a';
+  var VERSAO = '2026-12-22c';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -2354,9 +2354,11 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     if (PAGOPER.datas[it.num]) return true;                        // log: T31 (a T30 n\u00e3o entra mais)
     // em andamento: passou da auditoria (T31 em diante)
     if (it.ativo) return it.stage === 'pos' && !/finalizacao da compra/.test(nomeTarefa(it.atividade));
-    // conclu\u00edda: n\u00e3o h\u00e1 tarefa atual para olhar. A negocia\u00e7\u00e3o s\u00f3 termina depois do pagamento,
-    // ent\u00e3o conclu\u00edda sem perda e sem \"Problema no Pagamento\" na T31 \u00e9 paga.
-    return true;
+    // Conclu\u00edda: n\u00e3o h\u00e1 tarefa atual para olhar. Por decis\u00e3o do usu\u00e1rio (22/12/2026), s\u00f3 entra em
+    // Fechados (PAGO) a encerrada com SINAL EXPL\u00cdCITO de pagamento, testado acima: campo
+    // \"Situa\u00e7\u00e3o do Pagamento\" = Confirmado, comprovante anexado, chegada na T31 no log ou
+    // data do financeiro. Sem nenhum deles n\u00e3o d\u00e1 para afirmar que foi paga: fica de fora.
+    return false;
   }
   function ehPago(it) {
     if (it.tipo !== 'filho') return false;
@@ -2364,9 +2366,8 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     // etapa, tarefa nova ou exce\u00e7\u00e3o abaixo pode tir\u00e1-la de Fechados (PAGO).
     if (parecerPagamento(it.num) === 'sim') return true;
     if (it.ativo) return chegouAuditoria(it);
-    // conclu\u00edda: com o log de pagamento carregado, vale o crit\u00e9rio da Controladoria;
-    // sem o log (per\u00edodo que n\u00e3o filtra por pagamento), vale conclu\u00edda sem perda, como antes.
-    return !perdida(it) && (!PAGOPER.em || chegouAuditoria(it));
+    // conclu\u00edda: exige sinal expl\u00edcito de pagamento, com ou sem o log carregado.
+    return !perdida(it) && chegouAuditoria(it);
   }
   // Triagem: lead rejeitado = desqualificado (motivo no resumo), viabilidade "desqualificado" ou encerrado como rejeitado/cancelado
   function rejeitadoTriagem(it) {
@@ -4474,7 +4475,15 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     if (dF) { var dd = lerData(dF); if (dd) return dd; }
     var d = PAGOPER.datas[it.num];
     if (d) return d.d;
-    if (!it.ativo && it.fimEm && !PAGOPER.em) return it.fimEm;     // sem o log: data de conclus\u00e3o
+    if (!it.ativo && it.fimEm) {
+      // Rede de prote\u00e7\u00e3o: conclu\u00edda sem perda e sem entrada no log. Acontece quando a negocia\u00e7\u00e3o
+      // terminou o fluxo inteiro e nenhum recorte do log a alcan\u00e7ou. Sem isto ela \u00e9 paga pela regra,
+      // mas o filtro por data a descarta e ela some de Fechados (PAGO). Ex.: #32762 (22/12/2026).
+      // A data de conclus\u00e3o \u00e9 uma aproxima\u00e7\u00e3o: o card mostra "(conclus\u00e3o)" para quem olhar.
+      if (!PAGOPER.em) return it.fimEm;                             // sem o log: data de conclus\u00e3o
+      var fx = (FORM.porSol || {})[it.num] || {};                   // s\u00f3 com sinal expl\u00edcito de pagamento
+      if (parecerPagamento(it.num) === 'sim' || (fx.comprovante && fx.dtConcl)) return it.fimEm;
+    }
     return null;
   }
   function carregarPagosPeriodo() {
@@ -4485,7 +4494,13 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     var hoje = new Date(); hoje.setHours(0, 0, 0, 0);
     var ini = new Date(r.fim.getTime() - 400 * DIA), acc = [], fila = [];
     var enc = '&endBegin=' + encodeURIComponent(ddmmaaaa(r.ini)) + '&endEnd=' + encodeURIComponent(ddmmaaaa(hoje));
-    fluxosNegociacao().forEach(function (f) { fila.push([f, 'S', '', 'S']); fila.push([f, 'S', '', 'N']); fila.push([f, 'N', enc, 'S']); });
+    // 4 recortes por fluxo: instancia aberta/encerrada x tarefa aberta/concluida. O 4o (encerrada +
+    // tarefa concluida) e o das negociacoes que terminaram o fluxo inteiro: sem ele a T31 delas nunca
+    // entra no log, ficam sem data de pagamento e somem de Fechados (PAGO). Ex.: #32762 (22/12/2026).
+    fluxosNegociacao().forEach(function (f) {
+      fila.push([f, 'S', '', 'S']); fila.push([f, 'S', '', 'N']);
+      fila.push([f, 'N', enc, 'S']); fila.push([f, 'N', enc, 'N']);
+    });
     var est = { consultas: 0, incompleto: 0, taskStatus: 'S' }, i = 0;
     (function prox() {
       if (i < fila.length) {
@@ -4638,7 +4653,13 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     var enc = '&endBegin=' + encodeURIComponent(ddmmaaaa(P.de)) + '&endEnd=' + encodeURIComponent(ddmmaaaa(hoje));
     var fila = [];
     // negocia\u00e7\u00f5es em andamento: tarefas finalizadas (S) e tamb\u00e9m as em aberto (N), para pegar quem est\u00e1 parado na etapa de pagamento
-    fluxosNegociacao().forEach(function (f) { fila.push([f, 'S', '', 'S']); fila.push([f, 'S', '', 'N']); fila.push([f, 'N', enc, 'S']); });
+    // 4 recortes por fluxo: instancia aberta/encerrada x tarefa aberta/concluida. O 4o (encerrada +
+    // tarefa concluida) e o das negociacoes que terminaram o fluxo inteiro: sem ele a T31 delas nunca
+    // entra no log, ficam sem data de pagamento e somem de Fechados (PAGO). Ex.: #32762 (22/12/2026).
+    fluxosNegociacao().forEach(function (f) {
+      fila.push([f, 'S', '', 'S']); fila.push([f, 'S', '', 'N']);
+      fila.push([f, 'N', enc, 'S']); fila.push([f, 'N', enc, 'N']);
+    });
     var i = 0;
     (function prox() {
       if (i >= fila.length) return fim();
