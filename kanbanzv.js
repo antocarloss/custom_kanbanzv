@@ -558,7 +558,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-22c';
+  var VERSAO = '2026-12-22d';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -3988,6 +3988,41 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   function moedaBR(n) { return 'R$ ' + Math.round(n).toLocaleString('pt-BR'); }
   var FORM = { porSol: {}, carregando: false, erro: '', em: null, base: '', incompleto: 0, feitas: 0 };
   var FORM_VERSAO = 13;                                         // muda quando a leitura do formul\u00e1rio ganha campos novos
+  // Rede de prote\u00e7\u00e3o do valor: quando o export por per\u00edodo n\u00e3o traz uma solicita\u00e7\u00e3o (o Zeev corta em
+  // 1.000 linhas e a divis\u00e3o por data pode perder um peda\u00e7o), busca o formul\u00e1rio dela pelo N\u00daMERO.
+  // S\u00f3 roda para quem est\u00e1 em Fechados (PAGO) sem valor lido \u2014 s\u00e3o poucas. Ex.: #12277 (22/12/2026).
+  var FORMX = { feitas: {}, pend: 0 };
+  function lerFormPorNumero(sol) {
+    if (FORMX.feitas[sol]) return Promise.resolve();
+    FORMX.feitas[sol] = 1; FORMX.pend++;
+    var fl = fluxosNegociacao(), i = 0, por = {};
+    function prox() {
+      if (i >= fl.length || por[sol]) return;
+      var f = fl[i++], u = new URL(LC.base || baseDe(LC.url));
+      u.pathname = u.pathname.replace(/\/instances\/?$/, '/instances/export/requests/csvsemicolon');
+      ['pagenumber', 'recordsperpage', 'startBegin', 'startEnd', 'endBegin', 'endEnd'].forEach(function (k) { u.searchParams.delete(k); });
+      u.searchParams.set('codFlowsOrServices', f[0] + ';' + f[1] + ';0;0');
+      u.searchParams.set('keyword', sol);
+      return getJson(nossa(u.href)).then(function (j) {
+        lerFormCsv(decodificar(j && j.success && j.success.fileContent), por);
+        return prox();
+      }, prox);
+    }
+    return Promise.resolve().then(prox).then(function () {
+      if (por[sol]) FORM.porSol[sol] = por[sol];
+      FORMX.pend--;
+    }, function () { FORMX.pend--; });
+  }
+  function completarValoresFaltantes(itens) {
+    var faltam = [];
+    (itens || []).forEach(function (it) {
+      if (it && it.num && !FORM.porSol[it.num] && !FORMX.feitas[it.num]) faltam.push(it.num);
+    });
+    if (!faltam.length) return;
+    emParalelo(faltam.slice(0, 20).map(function (sol) {
+      return function () { return lerFormPorNumero(sol); };
+    }), 2).then(function () { renderInst(); });
+  }
   function lerFormCsv(txt, por) {
     var linhas = lerCsv(txt);
     if (!linhas.length) return 0;
@@ -4225,7 +4260,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         return lerFormExport(f, jan, hj, por, 1);
       }
       var dias = Math.round((fim - ini) / DIA);
-      if (dias < 1 || (prof || 0) >= 6) { FORM.incompleto++; return; }
+      if (dias < 1 || (prof || 0) >= 9) { FORM.incompleto++; return; }   // 9 niveis: pedacos de ~2 dias
       var meio = new Date(ini.getTime() + Math.floor(dias / 2) * DIA), dep = new Date(meio.getTime() + DIA);
       // as duas metades em paralelo: mais r\u00e1pido que uma depois da outra
       return Promise.all([lerFormExport(f, ini, meio, por, (prof || 0) + 1),
@@ -5842,6 +5877,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       });
     }
     conferirPagasForaDaColuna(lidos, L, buckets, COL_PAGO);           // rede de prote\u00e7\u00e3o
+    if (COL_PAGO && buckets[COL_PAGO] && !FORM.carregando) completarValoresFaltantes(buckets[COL_PAGO]);
     if (L.propHoje && buckets.prop_hoje) {                            // todas as propostas do dia, de qualquer per\u00edodo ou filtro
       var jaPH = {};
       lidos.concat(PHOJE.extra ? Object.keys(PHOJE.extra).map(function (k) { return PHOJE.extra[k]; }) : []).forEach(function (it) {
