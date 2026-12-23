@@ -558,7 +558,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-22f';
+  var VERSAO = '2026-12-22g';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -4026,6 +4026,9 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     emParalelo(alvo.map(function (sol) {
       return function () { return lerFormPorNumero(sol); };
     }), 2).then(function () {
+      FORMX.semValor = FORMX.semValor.filter(function (sol) {       // saiu da lista quem ganhou valor depois
+        var fR = FORM.porSol[sol]; return !fR || !fR.face;
+      });
       alvo.forEach(function (sol) {                                 // continua sem valor mesmo buscando pelo n\u00famero
         var fR = FORM.porSol[sol];
         if ((!fR || !fR.face) && FORMX.semValor.indexOf(sol) === -1) FORMX.semValor.push(sol);
@@ -5894,7 +5897,8 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       });
     }
     conferirPagasForaDaColuna(lidos, L, buckets, COL_PAGO);           // rede de prote\u00e7\u00e3o
-    if (COL_PAGO && buckets[COL_PAGO] && !FORM.carregando) completarValoresFaltantes(buckets[COL_PAGO]);
+    // s\u00f3 depois dos formul\u00e1rios lidos ao menos uma vez: antes disso TODAS parecem sem valor
+    if (COL_PAGO && buckets[COL_PAGO] && FORM.em && !FORM.carregando) completarValoresFaltantes(buckets[COL_PAGO]);
     if (L.propHoje && buckets.prop_hoje) {                            // todas as propostas do dia, de qualquer per\u00edodo ou filtro
       var jaPH = {};
       lidos.concat(PHOJE.extra ? Object.keys(PHOJE.extra).map(function (k) { return PHOJE.extra[k]; }) : []).forEach(function (it) {
