@@ -99,7 +99,12 @@
         ['121', 'a70ebe16-6ed9-49d5-bd84-41417947efc1', 'filho'],
         ['128', '333a27bc-23a1-4663-80f8-52483f065654', 'filho'],
         ['163', '2febb29d-cb69-4fcb-95f4-b6a5e771252b', 'filho'],   // Negocia\u00e7\u00e3o com Advogado Sucumbencial v2
-        ['153', 'd8a2b914-5316-4224-bdf5-2cf874e6f8aa', 'relacionamento']
+        ['153', 'd8a2b914-5316-4224-bdf5-2cf874e6f8aa', 'relacionamento'],
+        // Migra\u00e7\u00e3o Jur\u00eddico Acompanhamento (28/12/2026): 4.760 solicita\u00e7\u00f5es de acompanhamento p\u00f3s-compra.
+        // N\u00c3O \u00e9 negocia\u00e7\u00e3o. Precisa estar aqui porque fluxosNegociacao() trata como negocia\u00e7\u00e3o TUDO que
+        // aparece na base e n\u00e3o est\u00e1 cadastrado como outra coisa \u2014 sem esta linha o script pede log de
+        // tarefas, export de formul\u00e1rios e busca por n\u00famero para as 4.760, e elas entram nas contas.
+        ['177', '554b7caa-19d7-42f0-8c31-31b2fc76f3b7', 'acompanhamento']
       ],
       inicioBase: '01/01/2020',   // solicita\u00e7\u00f5es em andamento abertas desde esta data
       limiteLinhas: 1000,         // o Zeev corta o export aqui: com 1.000 linhas, divide o per\u00edodo
@@ -558,7 +563,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-22g';
+  var VERSAO = '2026-12-28a';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -5199,6 +5204,10 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     FORMT.carregando = true;
     var fl = [];
     try { fl = JSON.parse(ls('lcbkFluxosNeg') || '[]'); } catch (e) { fl = []; }
+    // a lista salva pode ter guardado fluxos que N\u00c3O s\u00e3o negocia\u00e7\u00e3o (ex.: 177, salvo em 28/12/2026
+    // antes de ser cadastrado). Tira todo fluxo que o CFG conhece com outro papel.
+    var naoNeg = CFG.producao.fluxos.filter(function (f) { return f[2] !== 'filho'; }).map(function (f) { return f[0]; });
+    fl = fl.filter(function (f) { return naoNeg.indexOf(f[0]) === -1; });
     if (!fl.length) fl = CFG.producao.fluxos.filter(function (f) { return f[2] === 'filho'; });
     var cfgNeg = CFG.producao.fluxos.filter(function (f) { return f[2] === 'filho'; });
     cfgNeg.forEach(function (f) { if (!fl.some(function (x) { return x[0] === f[0]; })) fl.push(f); });   // sempre os 3 fluxos v2
