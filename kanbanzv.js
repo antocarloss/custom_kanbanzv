@@ -637,7 +637,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-29c';
+  var VERSAO = '2026-12-29f';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -4514,7 +4514,9 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   var FIN = { carregando: false, erro: '', em: null, chave: '', pagos: null, semData: 0, nomesPago: {}, nomesAss: {}, consultas: 0, incompleto: 0, prog: '' };
   function finModo() { var m = ls('lcbKanbanFinModo'); return m === 'relatorio' || m === 'kanban' ? m : 'planilha'; }
   function finDia() { var hoje = new Date(); hoje.setHours(0, 0, 0, 0); return (stInst.finDia && lerData(stInst.finDia)) || hoje; }
+  var FIN_FORCA = null;
   function finPeriodo() {
+    if (FIN_FORCA) return FIN_FORCA;                    // coluna espelho das Opera\u00e7\u00f5es: m\u00eas pr\u00f3prio, sem mexer na Controladoria
     var hoje = new Date(); hoje.setHours(0, 0, 0, 0);
     if (finModo() === 'relatorio') {                    // l\u00ea o m\u00eas inteiro uma vez; trocar o dia n\u00e3o rel\u00ea o log
       var d = finDia(), fimMes = new Date(d.getFullYear(), d.getMonth() + 1, 0);
@@ -5912,6 +5914,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
           if (n && !vistos[n]) { vistos[n] = 1; itens.push(opsItem(x)); }
         });
         OPS.prog = itens.length + (total ? ' de ' + total : '');
+        OPS.itens = itens.slice();                                   // mostra o que ja veio, em vez de colunas zeradas
         if (lote.length >= CFG.lista.tamanhoPagina && itens.length < CFG.lista.maxItens) { p++; renderInst(); return passo(); }
         OPS.carregando = false; OPS.itens = itens; OPS.total = total || itens.length;
         OPS.parcial = !!(total && itens.length < total);
@@ -5926,45 +5929,182 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     passo();
   }
   function opsCard(it) {
-    var art = el('article', 'lcbk-card' + (it.col === 'R07' ? ' is-alert' : ''));
-    var top = el('div', 'lcbk-card-top');
+    var hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    var vencida = it.ativo && it.dPrev && it.dPrev < hoje;
+    var c = el('article', 'lcbk-card' + (it.col === 'R07' ? ' is-alert' : ''));
+    c.setAttribute('aria-label', it.numero + ' ' + (it.ops.cedente || ''));
+
+    var top = el('div', 'lcbk-top');
     top.appendChild(el('span', 'lcbk-num', it.numero));
-    if (it.dPrev && it.ativo) {
-      var hoje = new Date(); hoje.setHours(0, 0, 0, 0);
-      if (it.dPrev < hoje) top.appendChild(el('span', 'lcbk-chip is-late', 'Prevista vencida'));
+    if (vencida) top.appendChild(el('span', 'lcbk-flag', 'Prevista vencida'));
+    else if (it.col === 'receb') top.appendChild(el('span', 'lcbk-flag is-done', 'Recebida'));
+    c.appendChild(top);
+
+    c.appendChild(el('div', 'lcbk-title', it.ops.cedente || 'Sem nome'));
+    if (it.ops.ident) c.appendChild(el('div', 'lcbk-app', it.ops.ident));
+    if (it.ops.proc) c.appendChild(el('div', 'lcbk-proc', 'Processo ' + it.ops.proc));
+
+    var linhas = [];
+    if (it.face) linhas.push(['Valor de face', moedaBR(it.face)]);
+    if (it.pago) linhas.push(['Valor pago', moedaBR(it.pago)]);
+    if (it.col === 'receb') {
+      if (it.ops.dtReceb) linhas.push(['Recebimento', it.ops.dtReceb]);
+      linhas.push(['Valor l\u00edquido', it.vlLiq ? moedaBR(it.vlLiq) : 'n\u00e3o informado']);
+    } else if (it.ops.prev) linhas.push(['Data prevista', it.ops.prev]);
+    if (it.ops.prop) linhas.push(['Proposta', it.ops.prop]);
+    if (linhas.length) {
+      var g = el('dl', 'lcbk-info');
+      linhas.forEach(function (l) { g.appendChild(el('dt', null, l[0])); g.appendChild(el('dd', null, l[1])); });
+      c.appendChild(g);
     }
-    art.appendChild(top);
-    art.appendChild(el('h4', null, it.ops.cedente || 'Sem nome'));
-    if (it.atividade) art.appendChild(el('p', 'lcbk-sub', it.atividade));
-    var linhas = [
-      ['Fundo', [it.ops.fundo, it.ops.tipo].filter(Boolean).join(' \u00b7 ')],
-      ['Identifica\u00e7\u00e3o', it.ops.ident],
-      ['Proposta', it.ops.prop],
-      ['Processo', it.ops.proc],
-      ['Tribunal', it.ops.trib],
-      ['Valor de face', it.face ? moedaBR(it.face) : ''],
-      ['Valor pago', it.pago ? moedaBR(it.pago) : ''],
-      ['Data prevista', it.ops.prev],
-      ['Liquida\u00e7\u00e3o', it.ops.liq],
-      ['Recebimento', it.ops.dtReceb],
-      ['Valor l\u00edquido', it.vlLiq ? moedaBR(it.vlLiq) : ''],
-      ['ID Carga', it.ops.carga]
-    ].filter(function (l) { return l[1]; });
-    var box = el('div', 'lcbk-vals');
-    linhas.forEach(function (l) {
-      var r = el('div', 'lcbk-val');
-      r.appendChild(el('span', null, l[0]));
-      r.appendChild(el('b', null, l[1]));
-      box.appendChild(r);
+
+    var tags = el('div', 'lcbk-tags');
+    if (it.ops.fundo) tags.appendChild(el('span', 'lcbk-chip', it.ops.fundo));
+    if (it.ops.tipo) tags.appendChild(el('span', 'lcbk-chip', it.ops.tipo));
+    if (it.ops.trib) tags.appendChild(el('span', 'lcbk-chip', it.ops.trib));
+    if (it.ops.liq) tags.appendChild(el('span', 'lcbk-chip' + (/parcial/i.test(it.ops.liq) ? ' is-today' : ''), it.ops.liq));
+    if (tags.children.length) c.appendChild(tags);
+
+    var foot = el('div', 'lcbk-foot');
+    foot.appendChild(el('span', 'lcbk-due', it.ops.carga || ''));
+    if (it.quem) foot.appendChild(el('span', 'lcbk-who', 'Com ' + it.quem));
+    c.appendChild(foot);
+
+    if (it.href) { c.style.cursor = 'pointer'; c.addEventListener('click', function () { location.href = it.href; }); }
+    return c;
+  }
+  // ---- Coluna espelho "Compradas no mes": as mesmas compras pagas da Controladoria ----
+  // So leitura. NUNCA entra nos totais do acompanhamento: e a mesma compra vista de outro angulo.
+  var ESP = { mes: null, aberta: false, soFalta: false };
+  function espMes() {
+    if (!ESP.mes) { var h = new Date(); ESP.mes = new Date(h.getFullYear(), h.getMonth(), 1); }
+    return ESP.mes;
+  }
+  function espPeriodo() {
+    var d = espMes(), hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    var fim = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+    return { de: new Date(d.getFullYear(), d.getMonth(), 1), ate: fim > hoje ? hoje : fim };
+  }
+  function espNomeMes() {
+    var d = espMes();
+    return ['janeiro', 'fevereiro', 'mar\u00e7o', 'abril', 'maio', 'junho', 'julho', 'agosto',
+            'setembro', 'outubro', 'novembro', 'dezembro'][d.getMonth()] + '/' + d.getFullYear();
+  }
+  // Casa a compra com o card do 177: 1) ID da solicitacao, 2) fundo + numero da proposta, 3) processo.
+  // O numero da proposta vem com formatos diferentes dos dois lados: "0443" e "443", e no 177
+  // um card pode trazer mais de uma ("358 e 359"). Normaliza e compara por conjunto.
+  function espProps(v) {
+    return clean(v || '').split(/[^0-9]+/).filter(Boolean).map(function (n) { return String(parseInt(n, 10)); });
+  }
+  function espCasar(sol, f) {
+    var achados = [], fundoC = lower(f.fundo || ''), propsC = espProps(f.nProp);
+    OPS.itens.forEach(function (it) {
+      var o = it.ops;
+      if (o.idSol && clean(o.idSol) === sol) { achados = [{ it: it, por: 'id' }]; return; }
+      if (!propsC.length || !o.prop) return;
+      var propsO = espProps(o.prop);
+      if (!propsO.some(function (x) { return propsC.indexOf(x) !== -1; })) return;
+      var fundoO = lower(o.fundo || '');
+      var mesmo = !fundoC || !fundoO ||
+        (/\b(1|i)\b/.test(fundoC) && /\b(1|i)\b/.test(fundoO)) ||
+        (/\b(2|ii)\b/.test(fundoC) && /\b(2|ii)\b/.test(fundoO)) ||
+        fundoC === fundoO;
+      if (mesmo) achados.push({ it: it, por: 'prop' });
     });
-    art.appendChild(box);
-    if (it.quem) art.appendChild(el('p', 'lcbk-quem', 'Com ' + it.quem));
-    if (it.href) { art.style.cursor = 'pointer'; art.addEventListener('click', function () { location.href = it.href; }); }
+    if (achados.length === 1 && achados[0].por === 'id') return { it: achados[0].it, certo: true };
+    if (achados.length === 1) return { it: achados[0].it, certo: true };
+    if (achados.length > 1) return { it: achados[0].it, certo: false, conferir: achados.length };
+    return null;
+  }
+  function espLista() {
+    if (!FIN.pag) return null;                                   // financeiro ainda nao carregado
+    var salvo = FIN_FORCA;
+    FIN_FORCA = espPeriodo();
+    var pagas;
+    try { pagas = finPagos(); } finally { FIN_FORCA = salvo; }
+    return pagas.map(function (p) {
+      var f = FORM.porSol[p.sol] || {}, vf = valoresFundo(p.sol) || {};
+      var casa = espCasar(p.sol, f);
+      return {
+        sol: p.sol, pago: p.pago, f: f,
+        face: vf.face || parseValor(f.face), valor: vf.pago || parseValor(f.prop),
+        origem: f.tipo === 'contratual' ? 'Advogado Contratual' : f.tipo === 'sucumbencial' ? 'Advogado Sucumbencial' : 'Autor',
+        casa: casa
+      };
+    });
+  }
+  function espCard(c) {
+    var art = el('article', 'lcbk-card');
+    var top = el('div', 'lcbk-top');
+    top.appendChild(el('span', 'lcbk-num', '#' + c.sol));
+    if (!c.casa) top.appendChild(el('span', 'lcbk-flag is-today', 'Falta entrar'));
+    else if (!c.casa.certo) top.appendChild(el('span', 'lcbk-flag is-stuck', 'Conferir'));
+    art.appendChild(top);
+    art.appendChild(el('div', 'lcbk-title', (c.f.nome || c.casa && c.casa.it.ops.cedente || 'Compra #' + c.sol)));
+    art.appendChild(el('div', 'lcbk-app', c.origem + (c.f.fundo ? ' \u00b7 ' + c.f.fundo : '')));
+    var g = el('dl', 'lcbk-info');
+    [['Valor de face', c.face ? moedaBR(c.face) : '\u2014'],
+     ['Valor pago', c.valor ? moedaBR(c.valor) : '\u2014'],
+     ['Pago em', fmtData(c.pago)],
+     ['Proposta', c.f.nProp || '\u2014']].forEach(function (l) {
+      g.appendChild(el('dt', null, l[0])); g.appendChild(el('dd', null, l[1]));
+    });
+    art.appendChild(g);
+    var tags = el('div', 'lcbk-tags');
+    if (c.casa) {
+      var ch = el('span', 'lcbk-chip is-pago', 'No acompanhamento: ' + (c.casa.it.ops.etapa || '\u2014'));
+      if (c.casa.it.href) { ch.style.cursor = 'pointer'; ch.title = 'Abrir o card do acompanhamento'; }
+      tags.appendChild(ch);
+    } else tags.appendChild(el('span', 'lcbk-chip is-ativo', 'N\u00e3o localizei no acompanhamento'));
+    art.appendChild(tags);
+    if (c.casa && c.casa.it.href) {
+      art.style.cursor = 'pointer';
+      art.addEventListener('click', function () { location.href = c.casa.it.href; });
+    }
     return art;
   }
+  function espSecao() {
+    var sec = el('section', 'lcbk-col');
+    sec.style.background = '#FBFCFE';
+    var head = el('header', 'lcbk-head');
+    head.style.cursor = 'pointer';
+    var h = el('div');
+    var t = el('h3', null, 'Compradas em ' + espNomeMes());
+    h.appendChild(t);
+    var lista = espLista();
+    if (!lista) {
+      h.appendChild(el('small', null, FIN.carregando ? 'lendo as compras...' : 'espelho \u00b7 sem permiss\u00e3o para ler as compras'));
+      head.appendChild(h); sec.appendChild(head); return sec;
+    }
+    var soma = 0, falta = 0, conferir = 0;
+    lista.forEach(function (c) { soma += c.valor || 0; if (!c.casa) falta++; else if (!c.casa.certo) conferir++; });
+    h.appendChild(el('small', null, 'espelho \u00b7 n\u00e3o soma no acompanhamento \u00b7 ' + moedaBR(soma) +
+      (falta ? '  \u00b7  ' + falta + ' falta entrar' : '') + (conferir ? '  \u00b7  ' + conferir + ' conferir' : '')));
+    head.appendChild(h);
+    head.appendChild(el('span', 'lcbk-count', fmtN(lista.length)));
+    head.addEventListener('click', function () { ESP.aberta = !ESP.aberta; renderInst(); });
+    sec.appendChild(head);
+    if (!ESP.aberta) return sec;
+    var body = el('div', 'lcbk-list');
+    var barra = el('div', 'lcbk-tags');
+    var bt = el('span', 'lcbk-chip' + (ESP.soFalta ? ' is-ativo' : ''), ESP.soFalta ? 'Mostrando s\u00f3 as que faltam' : 'Ver s\u00f3 as que faltam entrar');
+    bt.style.cursor = 'pointer';
+    bt.addEventListener('click', function (e) { e.stopPropagation(); ESP.soFalta = !ESP.soFalta; renderInst(); });
+    barra.appendChild(bt);
+    body.appendChild(barra);
+    var mostra = ESP.soFalta ? lista.filter(function (c) { return !c.casa; }) : lista;
+    mostra.sort(function (a, b) { return b.pago - a.pago; });
+    if (!mostra.length) body.appendChild(el('p', 'lcbk-empty', 'Nada aqui'));
+    mostra.slice(0, 50).forEach(function (c) { body.appendChild(espCard(c)); });
+    if (mostra.length > 50) body.appendChild(el('p', 'lcbk-empty', 'mostrando 50 de ' + mostra.length));
+    sec.appendChild(body);
+    return sec;
+  }
+
   function renderOperacoes() {
     if (!operacoesLiberado()) { uiI.board.replaceChildren(el('p', 'lcbk-empty', 'Vis\u00e3o restrita.')); return; }
     if (!OPS.em && !OPS.carregando && !OPS.erro) setTimeout(carregarOperacoes, 0);
+    if (!FIN.carregando && (!FIN.em || Date.now() - FIN.em.getTime() > 10 * 60000)) setTimeout(carregarFinanceiro, 0);
     var q = semAcentoMin(stInst.busca || '');
     var baldes = {};
     OPS_COLS.forEach(function (c) { baldes[c[0]] = []; });
@@ -5978,6 +6118,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       (baldes[it.col] || baldes.semcol).push(it);
     });
     var frag = document.createDocumentFragment();
+    frag.appendChild(espSecao());                                   // 1a coluna: espelho das compras do mes
     var cols = OPS_COLS.slice();
     if (baldes.semcol.length) cols.push(['semcol', 'Sem coluna (tarefa fora de R00-R07)']);
     if (baldes.encerrada.length) cols.push(['encerrada', 'Encerradas sem "8 - Recebida"']);
@@ -5991,9 +6132,9 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       lista.forEach(function (it) { somaF += it.face || 0; somaP += it.pago || 0; somaL += it.vlLiq || 0; });
       if (c[0] === 'receb') {
         var semL = lista.filter(function (it) { return !it.vlLiq; }).length;
-        h.appendChild(el('small', null, 'L\u00edquido liberado: ' + moedaBR(somaL) + (semL ? '  \u00b7  ' + semL + ' sem valor' : '')));
-      } else {
-        h.appendChild(el('small', null, 'Face: ' + moedaBR(somaF) + '  \u00b7  Pago: ' + moedaBR(somaP)));
+        h.appendChild(el('small', null, 'L\u00edquido liberado ' + moedaBR(somaL) + (semL ? ' \u00b7 ' + semL + ' sem valor' : '')));
+      } else if (somaF || somaP) {
+        h.appendChild(el('small', null, 'Face ' + moedaBR(somaF) + ' \u00b7 Pago ' + moedaBR(somaP)));
       }
       head.appendChild(h);
       head.appendChild(el('span', 'lcbk-count', fmtN(lista.length)));
