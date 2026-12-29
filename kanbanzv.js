@@ -238,7 +238,12 @@
     // o destino precisa ter o pr\u00f3prio controle de acesso.
     atalhos: [
       { chave: 'lcbPainel', texto: 'Dashboard', url: 'https://dashboard.lcbank.com.br/',
-        depoisDe: 'Acompanhar solicita\u00e7\u00f5es' }
+        depoisDe: 'Acompanhar solicita\u00e7\u00f5es' },
+      // Sistema de Comiss\u00f5es. O destino tem login pr\u00f3prio (/entrar), ent\u00e3o o atalho n\u00e3o guarda
+      // segredo nenhum: controla s\u00f3 se o item aparece no menu deste navegador.
+      // ATEN\u00c7\u00c3O: URL de preview da Vercel. Quando sair o dom\u00ednio definitivo, trocar aqui.
+      { chave: 'lcbComissoes', texto: 'Comiss\u00f5es', url: 'https://comissoes-v2-test.vercel.app/entrar',
+        depoisDe: 'Dashboard' }
     ],
 
     // Seletores da tela Minhas tarefas (DOM visto no v\u00eddeo, out/2026)
@@ -570,11 +575,12 @@
       });
       return true;
     }
-    var m = String(txt || '').trim().toLowerCase().match(/^lcb:(dashboard|gestor)(\s+off)?$/);
+    var m = String(txt || '').trim().toLowerCase().match(/^lcb:(dashboard|comissoes|gestor)(\s+off)?$/);
     if (!m) return false;
-    var chave = m[1] === 'dashboard' ? 'lcbPainel' : CFG.keys.gestor;
-    ls(chave, m[2] ? 'off' : 'on');
-    alert((m[1] === 'dashboard' ? 'Atalho do Dashboard' : 'Painel do gestor') + (m[2] ? ' desativado' : ' ativado') +
+    var CHAVES = { dashboard: 'lcbPainel', comissoes: 'lcbComissoes', gestor: CFG.keys.gestor };
+    var NOMES = { dashboard: 'Atalho do Dashboard', comissoes: 'Atalho das Comiss\u00f5es', gestor: 'Painel do gestor' };
+    ls(CHAVES[m[1]], m[2] ? 'off' : 'on');
+    alert(NOMES[m[1]] + (m[2] ? ' desativado' : ' ativado') +
       ' neste computador. A p\u00e1gina vai recarregar.');
     location.reload();
     return true;
@@ -637,7 +643,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-29i';
+  var VERSAO = '2026-12-29j';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
