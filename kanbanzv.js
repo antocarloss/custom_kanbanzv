@@ -637,7 +637,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-29g';
+  var VERSAO = '2026-12-29h';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -5895,7 +5895,9 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   }
   function carregarOperacoes() {
     if (OPS.carregando) return;
-    var u = new URL(LC.base || baseDe(LC.url) || location.href);
+    var base = LC.base || (LC.url ? baseDe(LC.url) : '');
+    if (!base) return;                       // a pagina ainda nao expos a URL da API: espera o proximo render
+    var u = new URL(base);
     u.pathname = u.pathname.replace(/\/instances\/export\/.*$/, '/instances').replace(/\/instances\/?$/, '/instances');
     ['keyword', 'startBegin', 'startEnd', 'endBegin', 'endEnd', 'flowStatus', 'taskStatus'].forEach(function (k) { u.searchParams.delete(k); });
     u.searchParams.set('codFlowsOrServices', F177[0] + ';' + F177[1] + ';0;0');
@@ -5970,7 +5972,12 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     if (it.quem) foot.appendChild(el('span', 'lcbk-who', 'Com ' + it.quem));
     c.appendChild(foot);
 
-    if (it.href) { c.style.cursor = 'pointer'; c.addEventListener('click', function () { location.href = it.href; }); }
+    if (it.href) {
+      c.style.cursor = 'pointer';
+      c.setAttribute('tabindex', '0');
+      c.addEventListener('click', function (e) { if (!abrirNoPainel(it.href, it.ops.cedente)) location.href = it.href; e.preventDefault(); });
+      c.addEventListener('keydown', function (e) { abrirComTecla(e, it.href, it.ops.cedente); });
+    }
     return c;
   }
   // ---- Coluna espelho "Compradas no mes": as mesmas compras pagas da Controladoria ----
@@ -6059,7 +6066,9 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     art.appendChild(tags);
     if (c.casa && c.casa.it.href) {
       art.style.cursor = 'pointer';
-      art.addEventListener('click', function () { location.href = c.casa.it.href; });
+      art.setAttribute('tabindex', '0');
+      art.addEventListener('click', function (e) { if (!abrirNoPainel(c.casa.it.href, c.casa.it.ops.cedente)) location.href = c.casa.it.href; e.preventDefault(); });
+      art.addEventListener('keydown', function (e) { abrirComTecla(e, c.casa.it.href, c.casa.it.ops.cedente); });
     }
     return art;
   }
@@ -6109,6 +6118,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   function renderOperacoes() {
     if (!operacoesLiberado()) { uiI.board.replaceChildren(el('p', 'lcbk-empty', 'Vis\u00e3o restrita.')); return; }
     if (!OPS.em && !OPS.carregando && !OPS.erro) setTimeout(carregarOperacoes, 0);
+    if (!OPS.em && !OPS.carregando && !(LC.base || LC.url)) setTimeout(renderInst, 600);   // ainda sem a URL da API
     // o financeiro (coluna espelho) so carrega quando a coluna e aberta E as operacoes ja terminaram:
     // puxar durante a carga das 4.760 atropelava a paginacao.
     if (ESP.aberta && OPS.em && !OPS.carregando && !FIN.carregando &&
