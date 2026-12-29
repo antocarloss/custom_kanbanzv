@@ -229,7 +229,9 @@
     fundosHash: { fundo1: 'f6b4a9bb2c8167b4d6b2290aa521e8d5000c8c152bd438405ca89cf2cd38fe6a',
                   fundo2: '9172fc51d1457a4ad9afdb948054cf2e5f5043ac9277219424d5679f3b828bd1' },
     keys: { flag: 'lcbKanban', gestor: 'lcbGestor', financeiro: 'lcbFinanceiro', view: 'lcbKanbanView', layout: 'lcbKanbanLayout',
-            viewInst: 'lcbKanbanViewInst', layoutInst: 'lcbKanbanLayoutInst' },
+            viewInst: 'lcbKanbanViewInst', layoutInst: 'lcbKanbanLayoutInst', operacoes: 'lcbOperacoes' },
+    // Acompanhamento de Opera\u00e7\u00f5es (aplicativo 177). S\u00f3 o SHA-256: o c\u00f3digo nunca fica no arquivo.
+    operacoesHash: '9b1fb444d92871cd333aa129fbabf9e834178a18333f692ba3331e86ad8c4997',
 
     // Atalhos no menu lateral do Zeev. Cada atalho s\u00f3 aparece para quem ligou a chave dele
     // no pr\u00f3prio navegador (localStorage ou link ?chave=on). Isso controla s\u00f3 a TELA:
@@ -536,6 +538,22 @@
       })();
       return true;
     }
+    var om = String(txt || '').trim().match(/^lcb:operacoes(?:\s+(\S+))?$/i);
+    if (om) {
+      if (om[1] && om[1].toLowerCase() === 'off') {
+        ls(CFG.keys.operacoes, 'off');
+        alert('Acompanhamento de Opera\u00e7\u00f5es desativado neste computador. A p\u00e1gina vai recarregar.'); location.reload(); return true;
+      }
+      if (!om[1] || !(window.crypto && crypto.subtle)) { alert('Para liberar, digite: lcb:operacoes <c\u00f3digo de acesso>'); return true; }
+      crypto.subtle.digest('SHA-256', new TextEncoder().encode(om[1].toUpperCase())).then(function (buf) {
+        var hex = [].map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+        if (hex === CFG.operacoesHash) {
+          ls(CFG.keys.operacoes, 'on');
+          alert('Acompanhamento de Opera\u00e7\u00f5es liberado neste computador. A p\u00e1gina vai recarregar.'); location.reload();
+        } else alert('C\u00f3digo de acesso inv\u00e1lido.');
+      });
+      return true;
+    }
     var fm = String(txt || '').trim().match(/^lcb:financeiro(?:\s+(\S+))?$/i);
     if (fm) {
       if (fm[1] && fm[1].toLowerCase() === 'off') {
@@ -619,7 +637,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-29b';
+  var VERSAO = '2026-12-29c';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -3011,6 +3029,9 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     return L;
   }
   var LAYOUTS_INST = {
+    // Acompanhamento de Opera\u00e7\u00f5es (177): tem render proprio (renderOperacoes), entra aqui so para
+    // o seletor e as checagens de layout nao verem um layout desconhecido.
+    operacoes: { nome: 'Acompanhamento de Opera\u00e7\u00f5es', proprio: true, cols: function () { return []; }, place: function () { return 'outros'; } },
     executivo: layoutExecutivo(),
     comercial: comColunaAdministrativo(layoutEsteiraInst('comercial')),
     comercialExec: comPropostasHoje(comColunaAdministrativo(layoutEsteiraInst('comercial'))),
@@ -3323,6 +3344,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     if (LC.completo && LC.completo.daCopia && !totalZeev()) return LC.completo.funil || '';   // p\u00e1gina ainda sem total
     var lay = layoutInstAtivo();
     if (lay === 'financeiro' && LC.url) return finModo() === 'kanban' ? 'fin' : 'nada';   // financeiro: lista m\u00ednima
+    if (lay === 'operacoes') return 'nada';                                                // opera\u00e7\u00f5es: carga pr\u00f3pria do 177
     if (lay === 'relrd' && LC.url) return 'rel';
     if (/^fundo/.test(lay) && LC.url) return 'juridico';                                   // fundos: s\u00f3 as negocia\u00e7\u00f5es                                           // s\u00f3 o fluxo Relacionamento
     if (lay === 'diretor' || lay === 'comercialExec') lay = 'comercial';   // usa o mesmo funil da esteira comercial
@@ -3921,6 +3943,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
       ['rejeitados', 'Pipeline Rejeitados'], ['status', 'Pipeline Status'], ['relrd', 'Pipeline Relacionamento RD']] },
     { id: 'juridico', nome: 'Diretoria Jur\u00eddico', itens: [['juridico', 'Diretoria Jur\u00eddico Anal\u00edtico']] },
     { id: 'financeiro', nome: 'Controladoria', itens: [['financeiro', 'Pipeline Controladoria']], so: function () { return financeiroLiberado(); } },
+    { id: 'operacoes', nome: 'Jur\u00eddico \u00b7 Opera\u00e7\u00f5es', itens: [['operacoes', 'Acompanhamento de Opera\u00e7\u00f5es']], so: function () { return operacoesLiberado(); } },
     { id: 'fundo1', nome: 'Fundo I', itens: [['fundo1', 'Pipeline Fundo I']], fundo: true, so: function () { return ls('lcbFundo1') === 'on'; } },
     { id: 'fundo2', nome: 'Fundo II', itens: [['fundo2', 'Pipeline Fundo II']], fundo: true, so: function () { return ls('lcbFundo2') === 'on'; } }
   ];
@@ -3951,6 +3974,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     }
     if (/^fundo/.test(stInst.layout)) return ESTEIRA_INST_PADRAO[ls('lcbKanbanArea')] || 'comercial';
     if (stInst.layout === 'financeiro' && !financeiroLiberado()) return ESTEIRA_INST_PADRAO[ls('lcbKanbanArea')] || 'comercial';
+    if (stInst.layout === 'operacoes' && !operacoesLiberado()) return ESTEIRA_INST_PADRAO[ls('lcbKanbanArea')] || 'comercial';
     return LAYOUTS_INST[stInst.layout] ? stInst.layout :
       (ESTEIRA_INST_PADRAO[ls('lcbKanbanArea')] || 'comercial');
   }
@@ -5798,8 +5822,214 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     var scM2 = uiI.matriz && uiI.matriz.querySelector('.lcbk-mtz-sc');
     if (scM2 && (mtzTop || mtzLeft)) { scM2.scrollTop = mtzTop; scM2.scrollLeft = mtzLeft; }
   }
+  // ===== Acompanhamento de Operacoes (aplicativo 177, jurídico pos-compra) =====
+  // Visao propria, isolada: carga separada da lista principal, colunas pela TAREFA atual (R00..R07),
+  // e nenhuma interferencia nas visoes que ja existem. Acesso por "lcb:operacoes <codigo>".
+  var F177 = ['177', '554b7caa-19d7-42f0-8c31-31b2fc76f3b7'];
+  var OPS = { em: null, carregando: false, cancelar: false, erro: '', itens: [], total: 0, prog: '', parcial: false };
+  function operacoesLiberado() { return ls(CFG.keys.operacoes) === 'on'; }
+
+  // Colunas: a coluna vem do CODIGO DA TAREFA atual, nao do campo "Etapa Atual".
+  // As recebidas sao as encerradas com Etapa Atual "8 - Recebida".
+  var OPS_COLS = [
+    ['R00', 'Novas compras'],
+    ['R01', 'Definir etapa'],
+    ['R02', 'Homologa\u00e7\u00e3o'],
+    ['R03', 'Aguardando expedi\u00e7\u00e3o'],
+    ['R04', 'Aguardando migra\u00e7\u00e3o'],
+    ['R05', 'Aguardando pagamento'],
+    ['R06', 'Levantamento e transfer\u00eancia'],
+    ['R07', 'Incidente'],
+    ['receb', 'Opera\u00e7\u00f5es recebidas']
+  ];
+
+  // O resumo do 177 vem como "Cedente:...|Etapa:...|Fundo:...". Cada rotulo vira um campo.
+  var OPS_MAPA = {
+    cedente: 'cedente', etapa: 'etapa', fundo: 'fundo', tipo: 'tipo', ident: 'ident',
+    prop: 'prop', proc: 'proc', trib: 'trib', face: 'face', pago: 'pago',
+    dtpag: 'dtPag', prev: 'prev', liq: 'liq', receb: 'dtReceb', vlliq: 'vlLiq', carga: 'carga'
+  };
+  function opsDoResumo(html) {
+    var t = clean(textoDeHtml(html || '')), o = {};
+    if (!t) return o;
+    t.split('|').forEach(function (par) {
+      var i = par.indexOf(':');
+      if (i < 1) return;
+      var k = semAcentoMin(par.slice(0, i)).replace(/[^a-z]/g, ''), v = clean(par.slice(i + 1));
+      if (OPS_MAPA[k] && v) o[OPS_MAPA[k]] = v;
+    });
+    return o;
+  }
+  function opsData(s) {                                   // dd/mm/aaaa -> Date
+    var m = clean(s || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    if (!m) return null;
+    var d = new Date(+m[3], +m[2] - 1, +m[1]);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function opsCodigoTarefa(atividade) {                   // "R03-Aguardando expedicao" -> "R03"
+    var m = clean(atividade || '').match(/^R\s*0*(\d+)/i);
+    return m ? 'R' + ('0' + m[1]).slice(-2) : '';
+  }
+  function opsColunaDe(it) {
+    if (!it.ativo) return /recebida/i.test(it.ops.etapa || '') ? 'receb' : 'encerrada';
+    var c = opsCodigoTarefa(it.atividade);
+    return OPS_COLS.some(function (x) { return x[0] === c; }) ? c : 'semcol';
+  }
+  function opsItem(x) {
+    var ops = opsDoResumo(x.resume);
+    var status = textoDeHtml(x.status);
+    var it = {
+      kind: 'ops', num: digits(x.c), numero: '#' + digits(x.c),
+      href: x.link ? sameOrigin(x.link) : null,
+      atividade: semDoc(textoDeHtml(x.tasktitle)),
+      quem: semDoc(textoDeHtml(x.taskresponsible).replace(/,\s*\+\d+\s*$/, '')),
+      ativo: !status || /andamento/i.test(status),
+      status: status, ops: ops,
+      face: parseValor(ops.face), pago: parseValor(ops.pago), vlLiq: parseValor(ops.vlLiq),
+      dPrev: opsData(ops.prev), dReceb: opsData(ops.dtReceb), dPag: opsData(ops.dtPag)
+    };
+    it.col = opsColunaDe(it);
+    return it;
+  }
+  function carregarOperacoes() {
+    if (OPS.carregando) return;
+    var u = new URL(LC.base || baseDe(LC.url) || location.href);
+    u.pathname = u.pathname.replace(/\/instances\/export\/.*$/, '/instances').replace(/\/instances\/?$/, '/instances');
+    ['keyword', 'startBegin', 'startEnd', 'endBegin', 'endEnd', 'flowStatus', 'taskStatus'].forEach(function (k) { u.searchParams.delete(k); });
+    u.searchParams.set('codFlowsOrServices', F177[0] + ';' + F177[1] + ';0;0');
+    u.searchParams.set('recordsperpage', String(CFG.lista.tamanhoPagina));
+    OPS.carregando = true; OPS.cancelar = false; OPS.erro = ''; OPS.prog = '';
+    var itens = [], vistos = {}, p = 1, total = 0;
+    function passo() {
+      if (OPS.cancelar) { OPS.carregando = false; OPS.prog = ''; renderInst(); return; }
+      u.searchParams.set('pagenumber', String(p));
+      getJson(nossa(u.href)).then(function (j) {
+        var s = (j && j.success) || {};
+        total = total || (s.pagination && (s.pagination.totalItens || s.pagination.totalitens)) || 0;
+        var lote = s.itens || [];
+        lote.forEach(function (x) {
+          var n = digits(x.c);
+          if (n && !vistos[n]) { vistos[n] = 1; itens.push(opsItem(x)); }
+        });
+        OPS.prog = itens.length + (total ? ' de ' + total : '');
+        if (lote.length >= CFG.lista.tamanhoPagina && itens.length < CFG.lista.maxItens) { p++; renderInst(); return passo(); }
+        OPS.carregando = false; OPS.itens = itens; OPS.total = total || itens.length;
+        OPS.parcial = !!(total && itens.length < total);
+        OPS.em = new Date(); OPS.prog = '';
+        renderInst();
+      }).catch(function (e) {
+        OPS.carregando = false; OPS.prog = '';
+        OPS.erro = (e && e.message) || 'falha ao carregar';
+        renderInst();
+      });
+    }
+    passo();
+  }
+  function opsCard(it) {
+    var art = el('article', 'lcbk-card' + (it.col === 'R07' ? ' is-alert' : ''));
+    var top = el('div', 'lcbk-card-top');
+    top.appendChild(el('span', 'lcbk-num', it.numero));
+    if (it.dPrev && it.ativo) {
+      var hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+      if (it.dPrev < hoje) top.appendChild(el('span', 'lcbk-chip is-late', 'Prevista vencida'));
+    }
+    art.appendChild(top);
+    art.appendChild(el('h4', null, it.ops.cedente || 'Sem nome'));
+    if (it.atividade) art.appendChild(el('p', 'lcbk-sub', it.atividade));
+    var linhas = [
+      ['Fundo', [it.ops.fundo, it.ops.tipo].filter(Boolean).join(' \u00b7 ')],
+      ['Identifica\u00e7\u00e3o', it.ops.ident],
+      ['Proposta', it.ops.prop],
+      ['Processo', it.ops.proc],
+      ['Tribunal', it.ops.trib],
+      ['Valor de face', it.face ? moedaBR(it.face) : ''],
+      ['Valor pago', it.pago ? moedaBR(it.pago) : ''],
+      ['Data prevista', it.ops.prev],
+      ['Liquida\u00e7\u00e3o', it.ops.liq],
+      ['Recebimento', it.ops.dtReceb],
+      ['Valor l\u00edquido', it.vlLiq ? moedaBR(it.vlLiq) : ''],
+      ['ID Carga', it.ops.carga]
+    ].filter(function (l) { return l[1]; });
+    var box = el('div', 'lcbk-vals');
+    linhas.forEach(function (l) {
+      var r = el('div', 'lcbk-val');
+      r.appendChild(el('span', null, l[0]));
+      r.appendChild(el('b', null, l[1]));
+      box.appendChild(r);
+    });
+    art.appendChild(box);
+    if (it.quem) art.appendChild(el('p', 'lcbk-quem', 'Com ' + it.quem));
+    if (it.href) { art.style.cursor = 'pointer'; art.addEventListener('click', function () { location.href = it.href; }); }
+    return art;
+  }
+  function renderOperacoes() {
+    if (!operacoesLiberado()) { uiI.board.replaceChildren(el('p', 'lcbk-empty', 'Vis\u00e3o restrita.')); return; }
+    if (!OPS.em && !OPS.carregando && !OPS.erro) setTimeout(carregarOperacoes, 0);
+    var q = semAcentoMin(stInst.busca || '');
+    var baldes = {};
+    OPS_COLS.forEach(function (c) { baldes[c[0]] = []; });
+    baldes.semcol = []; baldes.encerrada = [];
+    OPS.itens.forEach(function (it) {
+      if (q) {
+        var alvo = semAcentoMin([it.numero, it.ops.cedente, it.ops.proc, it.ops.prop, it.ops.carga,
+          it.ops.trib, it.ops.ident, it.ops.fundo, it.ops.tipo, it.ops.liq, it.atividade].join(' '));
+        if (alvo.indexOf(q) === -1) return;
+      }
+      (baldes[it.col] || baldes.semcol).push(it);
+    });
+    var frag = document.createDocumentFragment();
+    var cols = OPS_COLS.slice();
+    if (baldes.semcol.length) cols.push(['semcol', 'Sem coluna (tarefa fora de R00-R07)']);
+    if (baldes.encerrada.length) cols.push(['encerrada', 'Encerradas sem "8 - Recebida"']);
+    cols.forEach(function (c) {
+      var lista = baldes[c[0]] || [];
+      var sec = el('section', 'lcbk-col' + (c[0] === 'R07' || c[0] === 'semcol' || c[0] === 'encerrada' ? ' is-alert' : ''));
+      var head = el('header', 'lcbk-head');
+      var h = el('div');
+      h.appendChild(el('h3', null, c[1]));
+      var somaF = 0, somaP = 0, somaL = 0;
+      lista.forEach(function (it) { somaF += it.face || 0; somaP += it.pago || 0; somaL += it.vlLiq || 0; });
+      if (c[0] === 'receb') {
+        var semL = lista.filter(function (it) { return !it.vlLiq; }).length;
+        h.appendChild(el('small', null, 'L\u00edquido liberado: ' + moedaBR(somaL) + (semL ? '  \u00b7  ' + semL + ' sem valor' : '')));
+      } else {
+        h.appendChild(el('small', null, 'Face: ' + moedaBR(somaF) + '  \u00b7  Pago: ' + moedaBR(somaP)));
+      }
+      head.appendChild(h);
+      head.appendChild(el('span', 'lcbk-count', fmtN(lista.length)));
+      sec.appendChild(head);
+      var body = el('div', 'lcbk-list');
+      if (!lista.length) body.appendChild(el('p', 'lcbk-empty', q ? 'Nada com esse filtro' : 'Nada aqui'));
+      lista.sort(function (a, b) {                              // data prevista mais proxima primeiro, sem data no fim
+        if (!a.dPrev && !b.dPrev) return 0;
+        if (!a.dPrev) return 1;
+        if (!b.dPrev) return -1;
+        return a.dPrev - b.dPrev;
+      });
+      var lim = stInst.lim['ops_' + c[0]] || 50;
+      lista.slice(0, lim).forEach(function (it) { body.appendChild(opsCard(it)); });
+      if (lista.length > lim) body.appendChild(botaoMais(lista.length - lim, function () {
+        stInst.lim['ops_' + c[0]] = lim + 50; renderInst();
+      }));
+      sec.appendChild(body);
+      frag.appendChild(sec);
+    });
+    var rol = guardarRolagem(uiI.board);
+    uiI.board.replaceChildren(frag);
+    restaurarRolagem(uiI.board, rol);
+    uiI.board.style.setProperty('--lcbk-cols', String(uiI.board.children.length));
+    requestAnimationFrame(function () { ajustarAltura(uiI.board); });
+    var st = OPS.carregando ? 'Carregando opera\u00e7\u00f5es: ' + (OPS.prog || '...')
+      : OPS.erro ? 'Falha ao carregar as opera\u00e7\u00f5es: ' + OPS.erro
+      : OPS.em ? OPS.itens.length + ' opera\u00e7\u00f5es carregadas \u00e0s ' + OPS.em.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) +
+        (OPS.parcial ? '  \u00b7  \u26a0 LISTA INCOMPLETA: ' + OPS.itens.length + ' de ' + OPS.total : '')
+      : '';
+    if (uiI.status) uiI.status.textContent = st + '  |  Kanban ' + VERSAO;
+  }
+
   function renderInstAgora() {
     if (!uiI.board) return;
+    if (layoutInstAtivo() === 'operacoes') return renderOperacoes();     // visao propria do 177
     var lidos = itensDaLista();
     var completo = completoServe();
     if (!completo && LC.completo && LC.completo.base === LC.base && !LC.carregando) setTimeout(agendarAuto, 0);   // esteira pede outra carga
