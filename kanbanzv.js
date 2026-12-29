@@ -480,6 +480,57 @@
       });
       return true;
     }
+    // ---- Sonda do 177 (Migracao Juridico Acompanhamento): descobre como dividir o export ----
+    // Diagnostico temporario. Digite "lcb:sonda177" na busca do Kanban. So LE, nao altera nada.
+    if (/^lcb:sonda177$/i.test(String(txt || '').trim())) {
+      (function () {
+        var F177 = ['177', '554b7caa-19d7-42f0-8c31-31b2fc76f3b7'];
+        var LIM = CFG.producao.limiteLinhas;
+        var base = LC.base || baseDe(LC.url);
+        if (!base) { alert('Abra o Kanban em Acompanhar solicitacoes antes de rodar a sonda.'); return; }
+        var url = function (extra) {
+          var u = new URL(base);
+          u.pathname = u.pathname.replace(/\/instances\/?$/, '/instances/export/requests/csvsemicolon');
+          ['pagenumber', 'recordsperpage', 'keyword', 'startBegin', 'startEnd', 'endBegin', 'endEnd', 'flowStatus', 'taskStatus'].forEach(function (k) { u.searchParams.delete(k); });
+          u.searchParams.set('codFlowsOrServices', F177[0] + ';' + F177[1] + ';0;0');
+          Object.keys(extra || {}).forEach(function (k) { u.searchParams.set(k, extra[k]); });
+          return u.href;
+        };
+        var conta = function (rotulo, extra) {
+          return getJson(nossa(url(extra))).then(function (j) {
+            var linhas = lerCsv(decodificar(j && j.success && j.success.fileContent));
+            var n = Math.max(0, linhas.length - 1);
+            return { rotulo: rotulo, n: n, cortou: n >= LIM, cols: linhas.length ? linhas[0].length : 0 };
+          }).catch(function (e) { return { rotulo: rotulo, erro: (e && e.message) || 'erro' }; });
+        };
+        var testes = [
+          ['tudo (sem filtro)', {}],
+          ['flowStatus=S (em andamento)', { flowStatus: 'S' }],
+          ['flowStatus=N (encerradas)', { flowStatus: 'N' }]
+        ];
+        ['0 - Novas compras', '1 - Definir etapa', '2 - Homologacao', '3 - Aguardando expedicao',
+         '4 - Aguardando migracao', '5 - Aguardando pagamento', '6 - Levantamento e transferencia',
+         '7 - Incidente', '8 - Recebida'].forEach(function (et) {
+          testes.push(['keyword "' + et + '"', { keyword: et }]);
+        });
+        var out = [], i = 0;
+        (function prox() {
+          if (i >= testes.length) {
+            var txt2 = 'SONDA 177 - limite do Zeev: ' + LIM + ' linhas\n\n' + out.map(function (r) {
+              return r.erro ? (r.rotulo + ': ERRO ' + r.erro)
+                : (r.rotulo + ': ' + r.n + ' linhas' + (r.cortou ? '  <<< CORTOU' : '') + (r.cols ? '  (' + r.cols + ' colunas)' : ''));
+            }).join('\n');
+            try { console.log(txt2); } catch (e) { /* ignora */ }
+            try { navigator.clipboard.writeText(txt2); } catch (e) { /* ignora */ }
+            alert(txt2 + '\n\n(copiado para a area de transferencia e para o console)');
+            return;
+          }
+          var t = testes[i++];
+          conta(t[0], t[1]).then(function (r) { out.push(r); prox(); });
+        })();
+      })();
+      return true;
+    }
     var fm = String(txt || '').trim().match(/^lcb:financeiro(?:\s+(\S+))?$/i);
     if (fm) {
       if (fm[1] && fm[1].toLowerCase() === 'off') {
@@ -563,7 +614,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-28a';
+  var VERSAO = '2026-12-29a';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
