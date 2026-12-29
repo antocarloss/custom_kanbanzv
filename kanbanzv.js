@@ -637,7 +637,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-29f';
+  var VERSAO = '2026-12-29g';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -6071,10 +6071,15 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     var h = el('div');
     var t = el('h3', null, 'Compradas em ' + espNomeMes());
     h.appendChild(t);
-    var lista = espLista();
+    var lista = OPS.carregando ? null : espLista();
     if (!lista) {
-      h.appendChild(el('small', null, FIN.carregando ? 'lendo as compras...' : 'espelho \u00b7 sem permiss\u00e3o para ler as compras'));
-      head.appendChild(h); sec.appendChild(head); return sec;
+      h.appendChild(el('small', null, OPS.carregando ? 'espelho \u00b7 aguardando as opera\u00e7\u00f5es'
+        : FIN.carregando ? 'espelho \u00b7 lendo as compras...'
+        : !ESP.aberta ? 'espelho \u00b7 clique para carregar as compras do m\u00eas'
+        : 'espelho \u00b7 sem permiss\u00e3o para ler as compras'));
+      head.appendChild(h);
+      head.addEventListener('click', function () { ESP.aberta = !ESP.aberta; renderInst(); });
+      sec.appendChild(head); return sec;
     }
     var soma = 0, falta = 0, conferir = 0;
     lista.forEach(function (c) { soma += c.valor || 0; if (!c.casa) falta++; else if (!c.casa.certo) conferir++; });
@@ -6104,7 +6109,10 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
   function renderOperacoes() {
     if (!operacoesLiberado()) { uiI.board.replaceChildren(el('p', 'lcbk-empty', 'Vis\u00e3o restrita.')); return; }
     if (!OPS.em && !OPS.carregando && !OPS.erro) setTimeout(carregarOperacoes, 0);
-    if (!FIN.carregando && (!FIN.em || Date.now() - FIN.em.getTime() > 10 * 60000)) setTimeout(carregarFinanceiro, 0);
+    // o financeiro (coluna espelho) so carrega quando a coluna e aberta E as operacoes ja terminaram:
+    // puxar durante a carga das 4.760 atropelava a paginacao.
+    if (ESP.aberta && OPS.em && !OPS.carregando && !FIN.carregando &&
+        (!FIN.em || Date.now() - FIN.em.getTime() > 10 * 60000)) setTimeout(carregarFinanceiro, 0);
     var q = semAcentoMin(stInst.busca || '');
     var baldes = {};
     OPS_COLS.forEach(function (c) { baldes[c[0]] = []; });
