@@ -637,7 +637,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-29h';
+  var VERSAO = '2026-12-29i';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -6117,6 +6117,18 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
 
   function renderOperacoes() {
     if (!operacoesLiberado()) { uiI.board.replaceChildren(el('p', 'lcbk-empty', 'Vis\u00e3o restrita.')); return; }
+    // o chrome da barra (mostrar o quadro, esconder a lista do Zeev, marcar Lista/Kanban) fica depois
+    // do desvio no render geral, entao precisa ser feito aqui tambem.
+    document.documentElement.classList.toggle('lcbk-on', stInst.view === 'kanban');
+    $$('.lcbk-seg', uiI.bar).forEach(function (b) {
+      var on = stInst.view === b.dataset.value;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    uiI.tools.style.display = stInst.view === 'kanban' ? '' : 'none';
+    if (uiI.area) uiI.area.value = 'operacoes';
+    if (uiI.layout) uiI.layout.value = 'operacoes';
+    if (stInst.view !== 'kanban') return;                      // em Lista, quem manda e a tela do Zeev
     if (!OPS.em && !OPS.carregando && !OPS.erro) setTimeout(carregarOperacoes, 0);
     if (!OPS.em && !OPS.carregando && !(LC.base || LC.url)) setTimeout(renderInst, 600);   // ainda sem a URL da API
     // o financeiro (coluna espelho) so carrega quando a coluna e aberta E as operacoes ja terminaram:
