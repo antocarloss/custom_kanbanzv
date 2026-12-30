@@ -643,7 +643,7 @@
   })();
 
   // vers\u00e3o do script: aparece na barra (ajuda no suporte) e zera escolhas salvas por vers\u00f5es antigas
-  var VERSAO = '2026-12-29j';
+  var VERSAO = '2026-12-30a';
   if (ls('lcbKanbanVersao') !== VERSAO) {
     if (ls('lcbKanbanVersao') !== '2026-10-21') { try { localStorage.removeItem('lcbKanbanLayout'); } catch (e) {} }
     ls('lcbKanbanVersao', VERSAO);
@@ -5909,7 +5909,7 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
     u.searchParams.set('codFlowsOrServices', F177[0] + ';' + F177[1] + ';0;0');
     u.searchParams.set('recordsperpage', String(CFG.lista.tamanhoPagina));
     OPS.carregando = true; OPS.cancelar = false; OPS.erro = ''; OPS.prog = '';
-    var itens = [], vistos = {}, p = 1, total = 0;
+    var itens = [], vistos = {}, p = 1, total = 0, falhas = 0, falhasPag = 0;
     function passo() {
       if (OPS.cancelar) { OPS.carregando = false; OPS.prog = ''; renderInst(); return; }
       u.searchParams.set('pagenumber', String(p));
@@ -5923,13 +5923,27 @@ function fmtN(n) { return Number(n).toLocaleString('pt-BR'); }
         });
         OPS.prog = itens.length + (total ? ' de ' + total : '');
         OPS.itens = itens.slice();                                   // mostra o que ja veio, em vez de colunas zeradas
+        falhas = 0;                                                  // a pagina veio: zera o contador
         if (lote.length >= CFG.lista.tamanhoPagina && itens.length < CFG.lista.maxItens) { p++; renderInst(); return passo(); }
+        // pagina curta mas ainda falta gente: a consulta voltou incompleta (acontece quando outra
+        // carga pesada esta disputando a conexao). Tenta a mesma pagina de novo em vez de aceitar.
+        if (total && itens.length < total && falhasPag < 4) { falhasPag++; renderInst(); return setTimeout(passo, 1500); }
         OPS.carregando = false; OPS.itens = itens; OPS.total = total || itens.length;
         OPS.parcial = !!(total && itens.length < total);
         OPS.em = new Date(); OPS.prog = '';
         renderInst();
       }).catch(function (e) {
+        // uma pagina que falha NAO pode matar a carga inteira: tenta de novo ate 4 vezes, com
+        // espera crescente. So desiste depois disso, e ai mostra o que conseguiu ler.
+        if (++falhas <= 4 && !OPS.cancelar) {
+          OPS.prog = itens.length + (total ? ' de ' + total : '') + ' (tentando de novo)';
+          renderInst();
+          return setTimeout(passo, falhas * 2000);
+        }
         OPS.carregando = false; OPS.prog = '';
+        OPS.itens = itens; OPS.total = total || itens.length;
+        OPS.parcial = !!(total && itens.length < total);
+        OPS.em = itens.length ? new Date() : null;
         OPS.erro = (e && e.message) || 'falha ao carregar';
         renderInst();
       });
